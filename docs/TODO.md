@@ -69,6 +69,9 @@ a `TextAnalyzer` interface (tokenize → normalize → stem) so CJK languages fi
   where the importers fetch article text (`-articles`). The SPARQL endpoints
   (metadata) are not affected. Until the publishers permit it or another channel
   is found, both are left out of the monthly rebuild.
+- **Search needs every word** — a query matches only when all its stems occur, so
+  `як оформити спадщину` finds nothing (the law says `оформлення`). Falling back
+  to any-word matching when nothing is found would help.
 - **Refresh a downloaded dataset** — `lex` downloads only when there is no local
   dataset; updating means deleting `<cc>/data` by hand.
 - **Conditional/incremental cache** — use HTTP `If-Modified-Since`/ETag (or the
