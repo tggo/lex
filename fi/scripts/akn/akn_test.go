@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -270,10 +271,27 @@ func TestSplitAknPath_errors(t *testing.T) {
 	}
 }
 
-func TestStripTags(t *testing.T) {
-	got := stripTags(`<p>Hello <ref href="x">world</ref>!</p>`)
-	if normalize(got) != "Hello world!" {
-		t.Errorf("stripTags = %q", normalize(got))
+// Newer statutes put sections in chapters and lists in intro + paragraphs; the
+// clauses of amending acts and editorial notes are not part of the statute.
+func TestArticles_nested(t *testing.T) {
+	d := &Document{}
+	d.doc.Act.Body.Inner = `<hcontainer name="statuteProvisionsWrapper">
+<chapter><num>1 luku</num><heading>Yleistä</heading>
+<section><num>1 §</num><heading>Ala</heading>
+<subsection><intro><p>Laki koskee:</p></intro><paragraph><num>1)</num><content><p><i>maa</i>ta;</p></content></paragraph></subsection>
+<hcontainer name="noteAuthorial"><content><p>huomautus</p></content></hcontainer></section></chapter>
+<part><chapter><section><num>2 a §</num><subsection><content><p>Toinen.</p></content></subsection></section></chapter></part></hcontainer>
+<hcontainer name="amendmentEntryIntoForceAndApplianceProvisions"><section><num>1 §</num><content><p>Voimaan.</p></content></section></hcontainer>`
+	got, err := d.articles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []schema.Article{
+		{Number: "1", Label: "1 §", Text: "Ala Laki koskee: 1) maata;"},
+		{Number: "2a", Label: "2 a §", Text: "Toinen."},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

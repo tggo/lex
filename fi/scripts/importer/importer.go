@@ -12,6 +12,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/tggo/lex/fi/scripts/akn"
@@ -24,7 +26,7 @@ const (
 	DefaultBase = "https://opendata.finlex.fi/finlex/avoindata/v1"
 	DefaultUA   = "lex/0.1 (+https://github.com/tggo/lex)"
 	// DefaultRatePerSec throttles requests to be a polite client.
-	DefaultRatePerSec = 5.0
+	DefaultRatePerSec = 2.0 // Finlex answers 429 at 5/s
 	// collection is the AKN collection path for consolidated ("ajantasa") statutes.
 	collection = "akn/fi/act/statute-consolidated"
 	// pageLimit is the per-request page size. The Finlex open-data API caps
@@ -40,7 +42,7 @@ type Config struct {
 	IndexPath    string       // FTS index file; if empty, no index is built
 	Lang         string       // search stemming language
 	UA           string       // HTTP User-Agent
-	Client       *http.Client // defaults to http.DefaultClient if nil
+	Client       *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now          time.Time    // retrieval timestamp recorded on each act
 	Limit        int          // total number of statutes to import (0 = all available)
 	WithArticles bool         // parse each act's body sections (§) into lex:Article
@@ -51,7 +53,7 @@ type Config struct {
 // It returns the number of acts written.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Client == nil {
-		cfg.Client = http.DefaultClient
+		cfg.Client = &http.Client{Timeout: 2 * time.Minute} // a stalled request must not hang the run
 	}
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()
@@ -76,15 +78,31 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 
 	total := 0
-	// The Finlex list endpoint pages by a 1-based "page" number, NOT by
-	// "offset": it silently ignores "offset" and always returns page 1, so an
-	// offset-based loop re-fetches the same statutes forever (see ADR-0019 /
-	// the import-loop fix). Walk pages 1,2,3,… until a page comes back empty —
-	// an out-of-range page returns HTTP 200 with an empty <Results/>.
-	processed := 0 // statutes seen across all pages, for the -limit bound
-	for page := 1; ; page++ {
-		url := fmt.Sprintf("%s/%s?limit=%d&page=%d", cfg.BaseURL, collection, pageLimit, page)
-		b, err := c.fetch(ctx, url)
+	// The list endpoint pages by cursor: "lastSeen" is the expression URI of the
+	// last document of the previous page. A page shorter than the limit is the
+	// last one.
+	//
+	// Each statute is listed once per language (fin@, swe@) and per consolidated
+	// version, oldest first. We store the last Finnish one, so a listed document
+	// waits in latest until the listing moves on to another statute.
+	var latest *akn.Document
+	latestKey, statutes := "", 0
+	flush := func() error {
+		if latest == nil {
+			return nil
+		}
+		n, err := c.store(ctx, st, latest)
+		latest = nil
+		total += n
+		statutes++
+		return err
+	}
+	for cursor := ""; ; {
+		u := fmt.Sprintf("%s/%s?limit=%d", cfg.BaseURL, collection, pageLimit)
+		if cursor != "" {
+			u += "&lastSeen=" + url.QueryEscape(cursor)
+		}
+		b, err := c.fetch(ctx, u)
 		if err != nil {
 			return total, err
 		}
@@ -92,27 +110,39 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		if err != nil {
 			return total, err
 		}
-		if len(docs) == 0 {
-			// Source exhausted: an empty page means there is no page+1.
-			break
-		}
 		for _, d := range docs {
-			n, err := c.store(ctx, st, d)
-			if err != nil {
+			key, version, finnish := strings.Cut(d.Cursor(), "/fin@")
+			if !finnish {
+				continue
+			}
+			if key != latestKey {
 				// Store/index failures are fatal: they indicate a broken
 				// sink, not a quirk of one source document.
-				return total, err
+				if err := flush(); err != nil {
+					return total, err
+				}
+				if cfg.Limit > 0 && statutes >= cfg.Limit {
+					return total, nil
+				}
+				latestKey = key
+			} else if latest != nil {
+				if _, prev, _ := strings.Cut(latest.Cursor(), "/fin@"); version < prev {
+					continue
+				}
 			}
-			total += n
-			processed++
-			if cfg.Limit > 0 && processed >= cfg.Limit {
-				return total, nil
-			}
+			latest = d
 		}
 		if len(docs) < pageLimit {
-			// A short page is the last page; stop without one extra request.
 			break
 		}
+		next := docs[len(docs)-1].Cursor()
+		if next == "" || next == cursor {
+			return total, fmt.Errorf("finlex paging is stuck after %q", cursor)
+		}
+		cursor = next
+	}
+	if err := flush(); err != nil {
+		return total, err
 	}
 	return total, nil
 }
@@ -125,8 +155,8 @@ type client struct {
 }
 
 // store maps one parsed document into a schema.Act and writes it. The list
-// envelope carries only metadata (no body), so when articles are requested the
-// full expression document is fetched separately. Returns 1 on a successful
+// envelope normally carries the full text; if it does not and articles are
+// requested, the expression document is fetched separately. Returns 1 on a successful
 // write, 0 when the document is skipped.
 //
 // Per-act source quirks are non-fatal: the Finlex collection lists some
@@ -136,7 +166,7 @@ type client struct {
 // failures stay fatal (returned as an error).
 func (c *client) store(ctx context.Context, st *store.Store, d *akn.Document) (int, error) {
 	doc := d
-	if c.cfg.WithArticles {
+	if c.cfg.WithArticles && !d.HasBody() {
 		full, err := c.fetchFull(ctx, d)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -165,15 +195,15 @@ func (c *client) store(ctx context.Context, st *store.Store, d *akn.Document) (i
 	return 1, nil
 }
 
-// fetchFull retrieves the full Finnish expression document for d, which
-// includes the body sections absent from the list envelope.
+// fetchFull retrieves the full document for d, which includes the body sections
+// absent from the list envelope. It asks for the exact version the list named:
+// the versionless "fin@" address returns 404 for many older statutes.
 func (c *client) fetchFull(ctx context.Context, d *akn.Document) (*akn.Document, error) {
-	year, num, err := d.Identity()
-	if err != nil {
-		return nil, err
+	path := d.Cursor()
+	if path == "" {
+		return nil, fmt.Errorf("listed document has no expression URI")
 	}
-	url := fmt.Sprintf("%s/%s/%d/%s/fin@", c.cfg.BaseURL, collection, year, num)
-	b, err := c.fetch(ctx, url)
+	b, err := c.fetch(ctx, c.cfg.BaseURL+path)
 	if err != nil {
 		return nil, err
 	}
@@ -200,8 +230,15 @@ func (c *client) fetch(ctx context.Context, url string) ([]byte, error) {
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil
@@ -220,7 +257,7 @@ func (c *client) fetch(ctx context.Context, url string) ([]byte, error) {
 // sleepBackoff waits an exponential interval before the next retry. It returns
 // false if the context is cancelled.
 func sleepBackoff(ctx context.Context, attempt int) bool {
-	d := time.Duration(1<<attempt) * 200 * time.Millisecond
+	d := time.Duration(1<<attempt) * time.Second
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {

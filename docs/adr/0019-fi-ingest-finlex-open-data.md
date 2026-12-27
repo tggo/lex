@@ -113,3 +113,14 @@ Finland ingestion pulls consolidated statutes from the **Finlex open-data API**
   (momentti/kohta) stays inside the section's `lex:text` for v1.
 - No network in tests — real list and consolidated-expression responses are
   captured once under `fi/scripts/akn/testdata/`.
+
+## Update 2026-12-27
+
+Finlex replaced `page`/`offset` paging with the `lastSeen` cursor, and the full
+text is fetched by the exact version URI from the list (`fin@19010010`), because
+`fin@` returns 404 for many older statutes.
+
+The list returns every consolidated version of a statute, oldest first, with its
+full text; the last Finnish one is stored. Sections are read at any depth
+(chapters, parts), with list intros and items. Statutes without a consolidation
+date (mostly from before 1920) are skipped, because the as-of date is mandatory.

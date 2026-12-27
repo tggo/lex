@@ -14,6 +14,7 @@ package akn
 import (
 	"encoding/xml"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -142,28 +143,6 @@ type preface struct {
 }
 
 type body struct {
-	Containers []hcontainer `xml:"hcontainer"`
-}
-
-type hcontainer struct {
-	Name     string       `xml:"name,attr"`
-	Sections []section    `xml:"section"`
-	Children []hcontainer `xml:"hcontainer"`
-}
-
-type section struct {
-	EID         string       `xml:"eId,attr"`
-	Num         string       `xml:"num"`
-	Heading     string       `xml:"heading"`
-	Subsections []subsection `xml:"subsection"`
-	Content     content      `xml:"content"`
-}
-
-type subsection struct {
-	Content content `xml:"content"`
-}
-
-type content struct {
 	Inner string `xml:",innerxml"`
 }
 
@@ -229,6 +208,16 @@ func (f frbr) firstURI() string {
 	}
 	return ""
 }
+
+// Cursor returns the document's expression URI, e.g.
+// "/akn/fi/act/statute-consolidated/2019/469/fin@20240101": the value the
+// Finlex list endpoint expects as "lastSeen" to return the next page.
+func (d *Document) Cursor() string {
+	return d.doc.Act.Meta.Identification.Expression.firstURI()
+}
+
+// HasBody reports whether the document carries the statute's text.
+func (d *Document) HasBody() bool { return strings.Contains(d.doc.Act.Body.Inner, "<") }
 
 // Identity returns the statute's year and position number, the pair that
 // identifies the act in the Finlex collection (e.g. 2019, "469").
@@ -383,80 +372,108 @@ func (d *Document) noLongerInForce() time.Time {
 	return parseDate(d.doc.Act.Meta.Proprietary.NoLongerForce.Date.Date)
 }
 
-// articles walks the body's section (§ "pykälä") elements into schema.Articles.
-func (d *Document) articles() []schema.Article {
+// notLaw lists <hcontainer> names that are not provisions of the statute: the
+// entry-into-force clauses of amending acts, editorial notes, preparatory works.
+var notLaw = map[string]bool{
+	"amendmentEntryIntoForceAndApplianceProvisions": true,
+	"conclusions":   true,
+	"noteAuthorial": true,
+}
+
+// articles returns every <section> (§) of the body in document order. Sections
+// sit directly in the wrapper or under parts and chapters.
+func (d *Document) articles() ([]schema.Article, error) {
+	dec := xml.NewDecoder(strings.NewReader("<x>" + d.doc.Act.Body.Inner + "</x>"))
 	var out []schema.Article
-	var walk func(c hcontainer)
-	walk = func(c hcontainer) {
-		for _, s := range c.Sections {
-			out = append(out, sectionToArticle(s))
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return out, nil
 		}
-		for _, child := range c.Children {
-			walk(child)
+		if err != nil {
+			return nil, fmt.Errorf("akn: body: %w", err)
 		}
-	}
-	for _, c := range d.doc.Act.Body.Containers {
-		walk(c)
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// sectionToArticle maps one § section to a lex Article. Number is the bare
-// numeral from <num> (e.g. "1" from "1 §"); the heading and all subsection/
-// content text are concatenated into lex:text.
-func sectionToArticle(s section) schema.Article {
-	num := sectionNumber(s.Num)
-	var parts []string
-	if h := normalize(s.Heading); h != "" {
-		parts = append(parts, h)
-	}
-	for _, sub := range s.Subsections {
-		if t := normalize(stripTags(sub.Content.Inner)); t != "" {
-			parts = append(parts, t)
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
 		}
-	}
-	if t := normalize(stripTags(s.Content.Inner)); t != "" {
-		parts = append(parts, t)
-	}
-	return schema.Article{
-		Number: num,
-		Label:  normalize(s.Num),
-		Text:   strings.Join(parts, " "),
+		switch {
+		case se.Name.Local == "hcontainer" && notLaw[attr(se, "name")]:
+			err = dec.Skip()
+		case se.Name.Local == "section":
+			var a schema.Article
+			a, err = parseSection(dec)
+			out = append(out, a)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("akn: section: %w", err)
+		}
 	}
 }
 
-// sectionNumber pulls the leading numeral (incl. letter suffix like "10a") out
-// of a "<n> §" num string.
-func sectionNumber(num string) string {
-	fields := strings.Fields(num)
-	if len(fields) == 0 {
-		return ""
+func attr(se xml.StartElement, name string) string {
+	for _, a := range se.Attr {
+		if a.Name.Local == name {
+			return a.Value
+		}
 	}
-	return fields[0]
+	return ""
 }
 
-// stripTags removes XML tags from an innerxml fragment, keeping text content.
-func stripTags(s string) string {
-	var b strings.Builder
-	depth := 0
-	for _, r := range s {
-		switch r {
-		case '<':
+// inline lists the markup inside running text; every other element separates
+// words.
+var inline = map[string]bool{"a": true, "b": true, "i": true, "ref": true, "span": true, "sub": true, "sup": true, "u": true}
+
+// parseSection reads one <section>, whose start tag was just consumed. Its own
+// <num> gives the number and label; everything else, at any depth, is the text.
+func parseSection(dec *xml.Decoder) (schema.Article, error) {
+	var num, text strings.Builder
+	inNum := false
+	for depth := 0; ; {
+		tok, err := dec.Token()
+		if err != nil {
+			return schema.Article{}, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Local == "hcontainer" && notLaw[attr(t, "name")] {
+				if err := dec.Skip(); err != nil {
+					return schema.Article{}, err
+				}
+				continue
+			}
+			inNum = inNum || (depth == 0 && t.Name.Local == "num")
 			depth++
-		case '>':
-			if depth > 0 {
-				depth--
+			if !inline[t.Name.Local] {
+				text.WriteByte(' ')
 			}
-		default:
+		case xml.EndElement:
 			if depth == 0 {
-				b.WriteRune(r)
+				label := normalize(num.String())
+				return schema.Article{Number: sectionNumber(label), Label: label, Text: normalize(text.String())}, nil
+			}
+			depth--
+			if depth == 0 {
+				inNum = false
+			}
+			if !inline[t.Name.Local] {
+				text.WriteByte(' ')
+			}
+		case xml.CharData:
+			if inNum {
+				num.Write(t)
+			} else {
+				text.Write(t)
 			}
 		}
 	}
-	return b.String()
+}
+
+// sectionNumber returns the number in a section's <num>: "10a" for "10a §" and
+// for "10 a §".
+func sectionNumber(num string) string {
+	before, _, _ := strings.Cut(num, "§")
+	return strings.Join(strings.Fields(before), "")
 }
 
 // normalize collapses whitespace runs to single spaces and trims.
@@ -504,7 +521,9 @@ func (d *Document) ToAct(retrievedAt time.Time, withArticles bool) (*schema.Act,
 
 	var arts []schema.Article
 	if withArticles {
-		arts = d.articles()
+		if arts, err = d.articles(); err != nil {
+			return nil, err
+		}
 	}
 
 	eli := d.doc.Act.Meta.Identification.Work.eliAlias()

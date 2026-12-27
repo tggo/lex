@@ -23,12 +23,12 @@
         {
           "number": "2",
           "label": "2 §",
-          "text": "Etuosto-oikeuden alueellinen soveltamisala Alueista, jotka kuuluvat valtion etuosto-oikeuden soveltamisalaan, voidaan säätää tarkemmin valtioneuvoston asetuksella. Tätä lakia ei sovelleta Ahvenanmaan maakunnan alueella."
+          "text": "Etuosto-oikeuden alueellinen soveltamisala Valtiolla on etuosto-oikeus kiinteistöihin, jotka sijaitsevat tai joiden osa sijaitsee: 1) maakuntakaavassa, yleiskaavassa tai asemakaavassa Puolustusvoimien tai Rajavartiolaitoksen tarpeisiin osoitetuilla alueilla tai enintään 500 metrin etäisyydellä niistä; 2) enintään 1 000 metrin etäisyydellä viestiasemista, tutka-asemista, lentopaikoista tai satamista tai näitä vähäisemmistä kohteista, jotka palvelevat Puolustusvoimien tai Rajavartiolaitoksen vesiliikennettä tai ilmailua normaalioloissa, normaaliolojen häiriötilanteissa tai poikkeusoloissa; 3) enintään 500 metrin etäisyydellä Puolustusvoimien tai Rajavartiolaitoksen käytössä olevista muista kuin 1 ja 2 kohdassa tarkoitetuista kiinteistöistä, joilla harjoitettavan toiminnan turvaaminen edellyttää suoja-aluetta. Alueista, jotka kuuluvat valtion etuosto-oikeuden soveltamisalaan, voidaan säätää tarkemmin valtioneuvoston asetuksella. Tätä lakia ei sovelleta Ahvenanmaan maakunnan alueella."
         },
         {
           "number": "3",
           "label": "3 §",
-          "text": "Etuosto-oikeuden rajoitukset"
+          "text": "Etuosto-oikeuden rajoitukset Tässä laissa tarkoitettua etuosto-oikeutta ei ole, jos: 1) ostajana on myyjän avio- tai avopuoliso, rekisteröidyn parisuhteen osapuoli tai henkilö, joka perintökaaren (40/1965) 2 luvun säännösten mukaan voisi periä myyjän, tai tällaisen henkilön avio- tai avopuoliso tai rekisteröidyn parisuhteen osapuoli; 2) ostajana on kunta tai seurakunta; 3) etuosto-oikeuden käyttämistä olisi pidettävä ostajan ja myyjän välinen suhde, luovutuksen ehdot tai muut olosuhteet huomioon ottaen ilmeisen kohtuuttomana."
         },
         {
           "number": "4",
@@ -110,34 +110,22 @@
   "search_etuosto": {
     "hits": [
       {
-        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_3",
-        "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
-        "kind": "article",
-        "snippet": "3 § Etuosto-oikeuden rajoitukset"
-      },
-      {
         "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_4",
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "article",
         "snippet": "4 § Ennakkotieto etuosto-oikeuden käyttämisestä Kiinteistönomistaja voi ennen kiinteistön luovutusta pyytää puolustusministeriöltä ennakkotiedon siitä,…"
       },
       {
-        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_2",
+        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_6",
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "article",
-        "snippet": "2 § Etuosto-oikeuden alueellinen soveltamisala Alueista, jotka kuuluvat valtion etuosto-oikeuden soveltamisalaan, voidaan säätää tarkemmin…"
+        "snippet": "6 § Kiinteistön edelleenluovutus Kiinteistön edelleenluovutus, joka on tapahtunut ennen 5 §:ssä säädetyn määräajan…"
       },
       {
         "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi",
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "title",
         "snippet": "Laki valtion etuosto-oikeudesta eräillä alueilla"
-      },
-      {
-        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_6",
-        "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
-        "kind": "article",
-        "snippet": "6 § Kiinteistön edelleenluovutus Kiinteistön edelleenluovutus, joka on tapahtunut ennen 5 §:ssä säädetyn määräajan…"
       },
       {
         "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_5",
@@ -152,6 +140,12 @@
         "snippet": "…arvosta muu kuin kiinteä omaisuus muodostaa pääosan. [Etuosto] käsittää samalla kauppakirjalla myydyn kiinteän ja irtaimen…"
       },
       {
+        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_3",
+        "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
+        "kind": "article",
+        "snippet": "3 § Etuosto-oikeuden rajoitukset Tässä laissa tarkoitettua etuosto-oikeutta ei ole, jos: 1) ostajana on…"
+      },
+      {
         "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_7",
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "article",
@@ -162,6 +156,12 @@
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "article",
         "snippet": "12 § Etuostomenettelyn vaikutus lainhuudatusmenettelyyn Tämän lain soveltamisalaan kuuluvan kiinteistön saannolle ei saa myöntää…"
+      },
+      {
+        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_2",
+        "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
+        "kind": "article",
+        "snippet": "2 § Etuosto-oikeuden alueellinen soveltamisala Valtiolla on etuosto-oikeus kiinteistöihin, jotka sijaitsevat tai joiden osa…"
       },
       {
         "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_9",
@@ -198,12 +198,6 @@
         "snippet": "8 § Lainvoimaisen etuoston oikeusvaikutukset ja [valtion] suoritusvelvollisuus myyjälle Kun etuostoa koskeva päätös on…"
       },
       {
-        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_2",
-        "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
-        "kind": "article",
-        "snippet": "…§ Etuosto-oikeuden alueellinen soveltamisala Alueista, jotka kuuluvat [valtion] etuosto-oikeuden soveltamisalaan, voidaan säätää tarkemmin valtioneuvoston asetuksella.…"
-      },
-      {
         "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_10",
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "article",
@@ -214,6 +208,12 @@
         "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
         "kind": "article",
         "snippet": "…ettei se käytä etuosto-oikeuttaan. Aika, jonka kuluessa [valtion] on lainhuudatettava etuostolla hankittu kiinteistö, luetaan siitä,…"
+      },
+      {
+        "uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469/2022-12-20/fi/art_1",
+        "act_uri": "https://lex.dev/eli/fi/laki/2019/2019%2F469",
+        "kind": "article",
+        "snippet": "1 § [Valtion] etuosto-oikeus Valtiolla on etuosto-oikeus kiinteistön kaupassa, jos…"
       }
     ]
   }

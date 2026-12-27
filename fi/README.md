@@ -18,8 +18,8 @@ Base: `https://opendata.finlex.fi/finlex/avoindata/v1`
 
 | Endpoint | Contents |
 |----------|----------|
-| `GET /akn/fi/act/statute-consolidated?limit=&page=` | paged list of consolidated ("ajantasa") statutes — `<AknXmlList><Results>` envelope wrapping AKN documents. `limit` is capped at 10; paging is by **1-based `page`** (the API silently ignores `offset` and always returns page 1). An out-of-range page returns HTTP 200 with an empty `<Results/>`. |
-| `GET /akn/fi/act/statute-consolidated/{year}/{number}/fin@` | the full Finnish consolidated expression — metadata + body sections (§) |
+| `GET /akn/fi/act/statute-consolidated?limit=&lastSeen=` | paged list of consolidated ("ajantasa") statutes — `<AknXmlList><Results>` envelope wrapping AKN documents. `limit` is capped at 10; paging is by cursor: `lastSeen` is the expression URI of the last document of the previous page (the older `page` parameter now returns HTTP 400). A page shorter than `limit` is the last one. Each statute is listed once per language. |
+| `GET /akn/fi/act/statute-consolidated/{year}/{number}/fin@{version}` | the full Finnish consolidated expression — metadata + body sections (§) |
 
 Responses require `Accept: application/xml`. Each act's ELI alias (e.g.
 `http://data.finlex.fi/eli/sd/2019/469/ajantasa`) is stored as `lex:sourceURL`
@@ -77,7 +77,7 @@ go run ./fi/scripts/import -out fi/data/graph -articles
 ```
 
 Flags: `-out`, `-base`, `-ua`, `-limit`, `-articles`, `-rps` (request rate
-limit, default 5/s).
+limit, default 2/s; the API answers 429 at 5/s).
 
 - `scripts/akn/` — pure, offline parser + mapper: AKN list / consolidated
   expression XML → `schema.Act`. Golden-tested on committed real fixtures.

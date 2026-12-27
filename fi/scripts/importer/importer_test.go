@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -140,136 +139,120 @@ func listPage(docs ...string) string {
 	return "<AknXmlList><Results>" + strings.Join(docs, "") + "</Results></AknXmlList>"
 }
 
-// TestRun_pagesTerminate proves the paging loop walks each page exactly once
-// and STOPS when the source is exhausted. It is the regression guard for the
-// infinite-loop bug: the Finlex API ignores "offset" and pages by 1-based
-// "page", so a server that always returns the same window unless "page"
-// advances would loop forever under the old code.
-func TestRun_pagesTerminate(t *testing.T) {
-	// 3 full pages (pageLimit docs each) then a short final page, then empty.
-	pages := map[int]string{}
-	num := 0
-	for p := 1; p <= 3; p++ {
-		var ds []string
-		for i := 0; i < pageLimit; i++ {
-			num++
-			ds = append(ds, listDoc(2000, strconv.Itoa(num)))
-		}
-		pages[p] = listPage(ds...)
-	}
-	num++
-	pages[4] = listPage(listDoc(2000, strconv.Itoa(num))) // short last page (1 doc)
-	// page 5+ -> empty results (out-of-range), like the real API.
-
+// cursorServer mimics the live list endpoint: it serves docs (one per number,
+// 1..total) after the "lastSeen" expression URI and rejects the removed "page"
+// parameter. It returns the cursors it was asked for.
+func cursorServer(t *testing.T, total int) (*httptest.Server, func() []string) {
+	t.Helper()
 	var mu sync.Mutex
-	seen := map[string]int{} // requested page param -> count
-
-	base := "/finlex/avoindata/v1/" + collection
+	var cursors []string
 	mux := http.NewServeMux()
-	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
-		pg := r.URL.Query().Get("page")
-		mu.Lock()
-		seen[pg]++
-		mu.Unlock()
-		if r.URL.Query().Get("offset") != "" {
-			t.Errorf("importer sent offset=%q; must page by 'page'", r.URL.Query().Get("offset"))
-		}
-		n, _ := strconv.Atoi(pg)
-		w.Header().Set("Content-Type", "application/xml")
-		if body, ok := pages[n]; ok {
-			_, _ = w.Write([]byte(body))
+	mux.HandleFunc("/finlex/avoindata/v1/"+collection, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Has("page") || q.Has("offset") {
+			http.Error(w, "unsupported request parameters", http.StatusBadRequest)
 			return
 		}
-		_, _ = w.Write([]byte(listPage())) // empty <Results/>
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-
-	cfg := baseCfg(t, srv) // WithArticles=false: list endpoint only
-	got, err := Run(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-
-	wantTotal := 3*pageLimit + 1
-	if got != wantTotal {
-		t.Errorf("imported %d acts, want %d", got, wantTotal)
-	}
-
-	// Each page requested exactly once; no page re-requested (no loop).
-	for pg, cnt := range seen {
-		if cnt != 1 {
-			t.Errorf("page=%q requested %d times, want exactly 1 (re-fetch = loop)", pg, cnt)
+		mu.Lock()
+		cursors = append(cursors, q.Get("lastSeen"))
+		mu.Unlock()
+		start := 0
+		if ls := q.Get("lastSeen"); ls != "" {
+			if _, err := fmt.Sscanf(ls, "/akn/fi/act/statute-consolidated/2000/%d/fin@", &start); err != nil {
+				t.Errorf("bad cursor %q", ls)
+			}
 		}
-	}
-	// Walked pages 1..4 (the short page is the last full request); a 4-doc
-	// short page < pageLimit stops the loop, so page 5 must NOT be requested.
-	var visited []int
-	for pg := range seen {
-		n, _ := strconv.Atoi(pg)
-		visited = append(visited, n)
-	}
-	sort.Ints(visited)
-	want := []int{1, 2, 3, 4}
-	if fmt.Sprint(visited) != fmt.Sprint(want) {
-		t.Errorf("visited pages %v, want %v (short page must stop, no extra request)", visited, want)
+		var ds []string
+		for n := start + 1; n <= total && len(ds) < pageLimit; n++ {
+			ds = append(ds, listDoc(2000, strconv.Itoa(n)))
+		}
+		_, _ = w.Write([]byte(listPage(ds...)))
+	})
+	return httptest.NewServer(mux), func() []string { return cursors }
+}
+
+// The paging loop must follow the cursor, import every statute once and stop,
+// both when the last page is short and when it is exactly full.
+func TestRun_followsCursor(t *testing.T) {
+	for _, tc := range []struct{ total, requests int }{
+		{3*pageLimit + 1, 4},
+		{2 * pageLimit, 3}, // a full last page needs one more, empty, page
+	} {
+		srv, cursors := cursorServer(t, tc.total)
+		got, err := Run(context.Background(), baseCfg(t, srv))
+		srv.Close()
+		if err != nil || got != tc.total {
+			t.Errorf("Run = %d, %v; want %d", got, err, tc.total)
+		}
+		if n := len(cursors()); n != tc.requests {
+			t.Errorf("total %d: %d list requests, want %d", tc.total, n, tc.requests)
+		}
 	}
 }
 
-// TestRun_emptyFinalPage covers the path where the last page is exactly
-// pageLimit long and termination relies on a following EMPTY page (len==0),
-// not on a short page.
-func TestRun_emptyFinalPage(t *testing.T) {
-	pages := map[int]string{}
-	num := 0
-	for p := 1; p <= 2; p++ {
-		var ds []string
-		for i := 0; i < pageLimit; i++ {
-			num++
-			ds = append(ds, listDoc(2001, strconv.Itoa(num)))
-		}
-		pages[p] = listPage(ds...)
+// A server that ignores the cursor must produce an error, not an endless loop.
+func TestRun_stuckCursorFails(t *testing.T) {
+	var ds []string
+	for i := 1; i <= pageLimit; i++ {
+		ds = append(ds, listDoc(2000, strconv.Itoa(i)))
 	}
-	var mu sync.Mutex
-	seen := map[string]int{}
-	base := "/finlex/avoindata/v1/" + collection
-	mux := http.NewServeMux()
-	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
-		pg := r.URL.Query().Get("page")
-		mu.Lock()
-		seen[pg]++
-		mu.Unlock()
-		n, _ := strconv.Atoi(pg)
-		w.Header().Set("Content-Type", "application/xml")
-		if body, ok := pages[n]; ok {
-			_, _ = w.Write([]byte(body))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(listPage(ds...)))
+	}))
+	defer srv.Close()
+	if _, err := Run(context.Background(), baseCfg(t, srv)); err == nil {
+		t.Error("expected an error for a cursor that does not advance")
+	}
+}
+
+// Finlex lists each statute once per language; it is one act for us.
+func TestRun_languageDuplicatesImportedOnce(t *testing.T) {
+	swe := strings.Replace(listDoc(2000, "1"), "/fin@", "/swe@", 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(listPage(listDoc(2000, "1"), swe)))
+	}))
+	defer srv.Close()
+	if n, err := Run(context.Background(), baseCfg(t, srv)); err != nil || n != 1 {
+		t.Errorf("Run = %d, %v; want 1", n, err)
+	}
+}
+
+// Finlex lists every consolidated version, oldest first, even across pages; the
+// current one must be stored.
+func TestRun_storesLatestVersion(t *testing.T) {
+	version := func(v string) string {
+		return strings.Replace(strings.Replace(listDoc(2000, "1"), "/fin@", "/fin@"+v, 1), "2000-01-01", v[:4]+"-06-01", 1)
+	}
+	var ds []string
+	for y := 2001; y < 2001+pageLimit; y++ {
+		ds = append(ds, version(strconv.Itoa(y)+"0007"))
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("lastSeen") == "" {
+			_, _ = w.Write([]byte(listPage(ds...)))
 			return
 		}
-		_, _ = w.Write([]byte(listPage())) // page 3 -> empty
-	})
-	srv := httptest.NewServer(mux)
+		_, _ = w.Write([]byte(listPage(version("20260380"), listDoc(2000, "2"))))
+	}))
 	defer srv.Close()
-
 	cfg := baseCfg(t, srv)
-	got, err := Run(context.Background(), cfg)
+	if n, err := Run(context.Background(), cfg); err != nil || n != 2 {
+		t.Fatalf("Run = %d, %v; want 2", n, err)
+	}
+	st, err := store.Open(cfg.OutDir)
 	if err != nil {
-		t.Fatalf("Run: %v", err)
+		t.Fatal(err)
 	}
-	if got != 2*pageLimit {
-		t.Errorf("imported %d acts, want %d", got, 2*pageLimit)
-	}
-	// Must request the empty page 3 once to learn the source is exhausted,
-	// then stop. Each page exactly once.
-	for pg, cnt := range seen {
-		if cnt != 1 {
-			t.Errorf("page=%q requested %d times, want 1", pg, cnt)
+	defer st.Close()
+	var got string
+	_ = st.EachAct(func(a *schema.Act) error {
+		if a.Number == "2000/1" {
+			got = a.Expression.VersionDate.Format("2006-01-02")
 		}
-	}
-	if seen["3"] != 1 {
-		t.Errorf("expected one request for empty page 3 to detect exhaustion, got %d", seen["3"])
-	}
-	if _, asked := seen["4"]; asked {
-		t.Error("page 4 must not be requested after empty page 3")
+		return nil
+	})
+	if got != "2026-06-01" {
+		t.Errorf("stored version %q, want 2026-06-01", got)
 	}
 }
 
