@@ -61,9 +61,11 @@ a `TextAnalyzer` interface (tokenize → normalize → stem) so CJK languages fi
 - ✅ **Fetch cache** — importers cache act bodies (version-keyed) so re-imports
   skip the network.
 - ✅ **`cmd/lex` logs the dataset language** alongside the served country.
-- **CI automation** — GitHub Actions to (a) gate `go test -cover` >80%, build
-  the binary; (b) on a schedule, rebuild each country dataset and upload the
-  tarball to the `datasets` release (currently a manual `tar` + `gh release`).
+- ✅ **CI automation** — `ci.yml` gates tests and 80% coverage; `datasets.yml`
+  rebuilds the datasets monthly.
+- **France in CI** — needs the global dump plus all deltas; built by hand for now.
+- **Refresh a downloaded dataset** — `lex` downloads only when there is no local
+  dataset; updating means deleting `<cc>/data` by hand.
 - **Conditional/incremental cache** — use HTTP `If-Modified-Since`/ETag (or the
   OGD lastBuildDate) so even the metadata/doc-index downloads can be skipped
   when unchanged.

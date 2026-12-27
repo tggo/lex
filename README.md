@@ -7,16 +7,18 @@ a country's laws and subordinate legislation at the fingertips of MCP clients
 (Claude Code, Claude Desktop, …) — searchable, retrievable, and linked as a
 graph (which act amends, repeals, or cites which).
 
-Each country lives in its own directory (`./ua` for Ukraine first; `./jp`,
-`./uk`, `./us`… later). A country directory ships Go scrapers that pull the
+Each country lives in its own directory (`./ua`, `./jp`, `./uk`, `./us`, …). A country directory ships Go scrapers that pull the
 official legal source and emit RDF; the shared `lex` server indexes that RDF
 and serves it over MCP. The goal: anyone, anywhere, can run the laws of their
 own country locally and query them with an AI assistant.
 
 ## Status
 
-🚧 Early design / scaffolding. See [`docs/prd`](docs/prd) for the vision and
-[`docs/adr`](docs/adr) for architecture decisions.
+Working: the server, importers for 12 countries, and a prebuilt dataset for each
+on the [`datasets` release](https://github.com/tggo/lex/releases/tag/datasets),
+where the coverage and as-of date of every country are listed. See
+[`docs/prd`](docs/prd) for the vision, [`docs/adr`](docs/adr) for the decisions
+and [`docs/TODO.md`](docs/TODO.md) for known gaps.
 
 ## How it works
 
@@ -46,8 +48,8 @@ The fastest path — **don't scrape anything**. `lex` downloads a prebuilt
 dataset (graph + full-text index) from GitHub Releases on first run:
 
 ```bash
-go build -o lex ./cmd/lex
-./lex -data ua/data        # no local dataset → pulls lex-ua.tar.gz from Releases
+go install github.com/tggo/lex/cmd/lex@latest   # or take a binary from Releases
+lex -data ua/data          # no local dataset → pulls lex-ua.tar.gz from Releases
 ```
 
 Or build the dataset yourself from the official source (a dataset is a
@@ -61,6 +63,9 @@ go run ./ua/scripts/import -out ua/data -articles -relations  # + article text +
 
 Fetched act bodies are cached under `ua/.cache` (keyed by version), so
 re-imports skip the network. Pass `-no-pull` to `lex` to never download.
+
+`lex` does not refresh a dataset you already have. To get the current one, stop
+the server, delete `<cc>/data` and start it again.
 
 Then register `lex` as a stdio MCP server in your client (e.g. Claude Code).
 It exposes:

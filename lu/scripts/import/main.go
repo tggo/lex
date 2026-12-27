@@ -11,6 +11,7 @@ import (
 	"flag"
 	"log"
 	"path/filepath"
+	"strings"
 
 	"github.com/tggo/lex/lu/scripts/importer"
 )
@@ -20,11 +21,15 @@ func main() {
 	flag.StringVar(&cfg.Endpoint, "endpoint", importer.DefaultEndpoint, "Legilux SPARQL endpoint URL")
 	root := flag.String("out", "lu/data", "dataset root directory (holds graph/ and index.fts)")
 	flag.StringVar(&cfg.UA, "ua", importer.DefaultUA, "HTTP User-Agent")
+	types := flag.String("types", "", "comma-separated document types, e.g. LOI (laws), RGD (grand-ducal regulations); empty = all")
 	flag.IntVar(&cfg.Limit, "limit", 0, "max acts to import (0 = no bound)")
 	flag.BoolVar(&cfg.WithArticles, "articles", false, "also fetch each act's French HTML manifestation and parse article text")
 	flag.Float64Var(&cfg.RatePerSec, "rps", importer.DefaultRatePerSec, "request rate limit per second")
 	flag.Parse()
 
+	if *types != "" {
+		cfg.Types = strings.Split(*types, ",")
+	}
 	cfg.OutDir = filepath.Join(*root, "graph")
 	cfg.IndexPath = filepath.Join(*root, "index.fts")
 	cfg.Lang = "fr"

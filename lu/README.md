@@ -83,7 +83,8 @@ go run ./lu/scripts/import -out lu/data/graph -limit 100
 go run ./lu/scripts/import -out lu/data/graph
 ```
 
-Flags: `-out`, `-endpoint`, `-ua`, `-limit`, `-rps` (request rate limit,
+Flags: `-out`, `-endpoint`, `-ua`, `-types` (e.g. `LOI,RGD`; the published dataset
+holds all laws, `-types LOI`), `-limit`, `-rps` (request rate limit,
 default 2/s), `-articles` (also fetch each act's French HTML full text and
 parse article-level text).
 

@@ -48,7 +48,7 @@ jobs:
           - { cc: au, args: "-articles -from 2024 -to $YEAR" }
           - { cc: pl, args: "-articles -publishers DU -from 2024 -to $YEAR" }
           - { cc: ch, args: "-articles" }
-          - { cc: lu, args: "-articles -limit 2000" }
+          - { cc: lu, args: "-articles -types LOI" }
           - { cc: fi, args: "-articles" }
           - { cc: es, args: "-articles" }
           - { cc: jp, args: "-articles -revisions" }

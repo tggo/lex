@@ -343,3 +343,20 @@ func TestLimiter(t *testing.T) {
 		t.Error("rate<=0 should disable throttling")
 	}
 }
+
+func TestActsPage_types(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.FormValue("query")
+		_, _ = w.Write([]byte(`{"head":{"vars":[]},"results":{"bindings":[]}}`))
+	}))
+	defer srv.Close()
+	c := testClient(t, srv)
+	c.cfg.Types = []string{"LOI", "RGD"}
+	if _, err := c.actsPage(context.Background(), 0, 10); err != nil {
+		t.Fatal(err)
+	}
+	if want := "VALUES ?type { <" + typeBase + "LOI> <" + typeBase + "RGD> }"; !strings.Contains(query, want) {
+		t.Errorf("query lacks %q:\n%s", want, query)
+	}
+}

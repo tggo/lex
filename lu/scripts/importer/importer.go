@@ -41,6 +41,7 @@ type Config struct {
 	UA           string       // HTTP User-Agent
 	Client       *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now          time.Time    // retrieval timestamp recorded on each act
+	Types        []string     // document type codes to import, e.g. LOI, RGD (empty = all)
 	Limit        int          // max acts to import (0 = no bound)
 	WithArticles bool         // also fetch each act's French HTML manifestation and parse article text
 	RatePerSec   float64      // request rate limit; <=0 disables throttling
@@ -110,6 +111,9 @@ type client struct {
 	idx     *search.Index // optional full-text index; nil if disabled
 }
 
+// typeBase is the namespace of the document type codes (LOI, RGD, …).
+const typeBase = "http://data.legilux.public.lu/resource/authority/resource-type/"
+
 // actsQuery is the paged acts metadata query: every JOLux Act, its French
 // expression's title, type, and dates.
 const actsQuery = `PREFIX jolux: <` + legilux.NSjolux + `>
@@ -119,6 +123,7 @@ SELECT ?work ?type ?title ?lang ?dateDoc ?entry ?noLonger ?status WHERE {
         jolux:typeDocument ?type ;
         jolux:dateDocument ?dateDoc ;
         jolux:isRealizedBy ?expr .
+  %s
   ?expr jolux:title ?title ; jolux:language ?lang .
   OPTIONAL { ?work jolux:dateEntryInForce ?entry }
   OPTIONAL { ?work jolux:dateNoLongerInForce ?noLonger }
@@ -138,7 +143,11 @@ ORDER BY ?rel ?target`
 
 // actsPage fetches one page of act rows.
 func (c *client) actsPage(ctx context.Context, offset, limit int) ([]legilux.ActRow, error) {
-	q := fmt.Sprintf(actsQuery, limit, offset)
+	filter := ""
+	if len(c.cfg.Types) > 0 {
+		filter = "VALUES ?type { <" + typeBase + strings.Join(c.cfg.Types, "> <"+typeBase) + "> }"
+	}
+	q := fmt.Sprintf(actsQuery, filter, limit, offset)
 	b, err := c.query(ctx, q)
 	if err != nil {
 		return nil, err
