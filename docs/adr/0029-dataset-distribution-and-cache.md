@@ -37,8 +37,10 @@ re-scraping the official sources:
 ## Consequences
 
 - First-run UX is "download ~225 MB and serve", not "scrape for minutes".
-- Publishing is a manual/CI step: build the dataset, `tar czf`, upload to the
-  `datasets` release. CI automation is a TODO.
+- Publishing: `.github/workflows/datasets.yml` rebuilds every country except
+  France monthly and uploads to the `datasets` release (2026-12-27). It refuses to
+  replace a dataset with one under 70% of its size, and re-enables its own
+  schedule on each run, because GitHub disables schedules after 60 quiet days.
 - The cache trades disk for bandwidth; correctness is preserved via the
   version-keyed cache. Tested: a re-import succeeds from cache even when the
   source returns 500 for bodies.

@@ -1,48 +1,86 @@
 name: Rebuild datasets
 
-# Rebuild prebuilt datasets from the official sources once a month and publish
-# them to the fixed `datasets` release, so `lex` users pull ready data instead
-# of scraping (see ADR-0029). Also runnable on demand.
+# Rebuild the prebuilt datasets from the official sources once a month and
+# publish them to the fixed `datasets` release, so `lex` users pull ready data
+# instead of scraping (see ADR-0029). Also runnable on demand, for all countries
+# or for one.
+#
+# France is not here: it needs the 1.2 GB global dump plus the daily deltas, see
+# fr/README.md.
 on:
   schedule:
     - cron: "0 3 1 * *" # 03:00 UTC on the 1st of each month
   workflow_dispatch:
+    inputs:
+      country:
+        description: "Country code (empty = all)"
+        default: ""
 
 permissions:
   contents: write # upload release assets
+  actions: write # keep the schedule enabled
 
 concurrency:
   group: datasets
   cancel-in-progress: false
 
 jobs:
-  ukraine:
+  # GitHub disables scheduled workflows after 60 days without repository
+  # activity. Enabling the workflow again on each run restarts that countdown.
+  keep-schedule:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.25"
-
-      - name: Build Ukraine dataset (articles + relations)
-        # -delay paces requests to be polite to the source; retries are built in.
-        run: go run ./ua/scripts/import -out ua/data -articles -relations -cache "" -delay 150ms
-
-      - name: Package
-        run: tar --no-xattrs -C ua/data -czf lex-ua.tar.gz graph index.fts
-
-      - name: Publish to the datasets release
+      - run: gh workflow enable datasets.yml --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view datasets >/dev/null 2>&1 || \
-            gh release create datasets --title "Prebuilt datasets" --latest=false \
-              --notes "Prebuilt lex datasets (graph + full-text index). Rebuilt monthly."
-          gh release upload datasets \
-            "lex-ua.tar.gz#lex-ua.tar.gz (Ukraine — articles + relations)" --clobber
 
-  # To add a country, copy the `ukraine` job: its importer must accept
-  # `-out <cc>/data` and produce <cc>/data/{graph,index.fts}, then package and
-  # upload as `lex-<cc>.tar.gz`. (Align jp/pl/... to the dataset-root layout
-  # first — see docs/TODO.md.)
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false # one broken source must not stop the others
+      matrix:
+        include:
+          - { cc: ua, args: "-articles -relations -cache= -delay 150ms" }
+          - { cc: us, args: "" }
+          - { cc: uk, args: "-from 1990 -to $YEAR" }
+          - { cc: ie, args: "-articles -from 2013 -to $YEAR" }
+          - { cc: au, args: "-articles -from 2024 -to $YEAR" }
+          - { cc: pl, args: "-articles -publishers DU -from 2024 -to $YEAR" }
+          - { cc: ch, args: "-articles" }
+          - { cc: lu, args: "-articles -limit 2000" }
+          - { cc: fi, args: "-articles" }
+          - { cc: es, args: "-articles" }
+          - { cc: jp, args: "-articles -revisions" }
+    steps:
+      - uses: actions/checkout@v7
+        if: ${{ !inputs.country || inputs.country == matrix.cc }}
+      - uses: actions/setup-go@v7
+        if: ${{ !inputs.country || inputs.country == matrix.cc }}
+        with:
+          go-version-file: go.mod
+
+      - name: Build, package and publish
+        if: ${{ !inputs.country || inputs.country == matrix.cc }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CC: ${{ matrix.cc }}
+        run: |
+          YEAR=$(date +%Y)
+          go run "./$CC/scripts/import" -out "$CC/data" ${{ matrix.args }}
+          tar -C "$CC/data" -czf "lex-$CC.tar.gz" graph index.fts
+
+          gh release view datasets >/dev/null 2>&1 ||
+            gh release create datasets --latest=false --title "Prebuilt datasets" \
+              --notes "Prebuilt lex datasets, downloaded by lex on first run." ||
+            true # another job of the matrix has just created it
+
+          # A source that half-answers must not replace a good dataset.
+          new=$(stat -c %s "lex-$CC.tar.gz")
+          old=$(gh release view datasets --json assets \
+            -q ".assets[] | select(.name == \"lex-$CC.tar.gz\") | .size")
+          if [ "$new" -lt $(( ${old:-0} * 7 / 10 )) ]; then
+            echo "::error::lex-$CC.tar.gz is $new bytes, published one is $old: not publishing"
+            exit 1
+          fi
+          gh release upload datasets "lex-$CC.tar.gz" --clobber
