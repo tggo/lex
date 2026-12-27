@@ -120,27 +120,22 @@ type Legislation struct {
 			Value string `xml:"Value,attr"`
 		} `xml:"PrimaryMetadata>DocumentClassification>DocumentStatus"`
 	} `xml:"Metadata"`
-	// P1groups are the act's enacting sections (Body/P1group/P1 → one section).
-	// Quoted/amended provisions live elsewhere (Commentaries) and are excluded.
-	P1groups []P1group `xml:"Primary>Body>P1group"`
+	// Body holds the enacting sections at any depth, Schedules the schedules.
+	Body struct {
+		Inner string `xml:",innerxml"`
+	} `xml:"Primary>Body"`
+	Schedules []Schedule `xml:"Primary>Schedules>Schedule"`
 	// Citations are inline references to other legislation → eli:cites. They are
 	// scattered through Commentaries, so they are gathered by a separate scan
 	// (see ParseLegislation) rather than a fixed path.
 	Citations []Citation `xml:"-"`
 }
 
-// P1group is a CLML section group: a Title plus one P1 carrying the section
-// number; the group's text becomes the article body.
-type P1group struct {
-	Title string `xml:"Title"`
-	P1    struct {
-		ID      string `xml:"id,attr"`
-		Pnumber string `xml:"Pnumber"`
-	} `xml:"P1"`
-	// Inner is the section body as raw inner XML; flattenText turns it into the
-	// whitespace-collapsed plain text fed into lex:text (sub-paragraphs,
-	// amendments, and citations included).
-	Inner string `xml:",innerxml"`
+// Schedule is one schedule to the act.
+type Schedule struct {
+	Number innerXML `xml:"Number"`
+	Title  innerXML `xml:"TitleBlock>Title"`
+	Inner  string   `xml:",innerxml"`
 }
 
 // Citation is an inline reference to another piece of legislation.

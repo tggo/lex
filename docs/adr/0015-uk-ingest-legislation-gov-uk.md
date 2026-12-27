@@ -118,3 +118,9 @@ not scraped HTML pages. The UK importer:
   are out of scope for v1 (store the current consolidated text + cites).
 - No network in tests — a real CLML act document and a real Atom feed are
   captured once under `uk/scripts/clml/testdata/`.
+
+## Update 2026-12-27
+
+Sections are read at any depth. Before, only those directly in `<Body>` were
+found, so every act divided into Parts had no text (820 of 1480 acts). Each
+schedule is stored as one article, for example `SCHEDULE 1`.

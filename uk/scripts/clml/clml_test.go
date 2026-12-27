@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -265,5 +266,30 @@ func TestFlattenText(t *testing.T) {
 		again</Text>`)
 	if got != "Hello world again" {
 		t.Errorf("flattenText = %q", got)
+	}
+}
+
+// Most acts nest their sections in Parts and Chapters, and have schedules.
+func TestArticles_nestedSectionsAndSchedules(t *testing.T) {
+	l, err := ParseLegislation([]byte(`<Legislation><Primary><Body>
+<P1group><Title>One</Title><P1><Pnumber>1</Pnumber><P1para><Text>First</Text><Text>second <Term>ter</Term>m</Text></P1para></P1></P1group>
+<Part><Number>Part 1</Number><Pblock><P1group><Title>Two</Title><P1><Pnumber>2</Pnumber><P1para><Text>Insert</Text><BlockAmendment><P1group><P1><Pnumber>9A</Pnumber><Text>quoted</Text></P1></P1group></BlockAmendment></P1para></P1></P1group></Pblock>
+<Chapter><P1><Pnumber>3</Pnumber><Text>bare</Text></P1><P1group><Title>Pair</Title><P1><Pnumber>4</Pnumber><Text>four</Text></P1><P1><Pnumber>5</Pnumber><Text>five</Text></P1></P1group><P1group><Title>New</Title><P1><Pnumber><Addition>28</Addition>A</Pnumber><Text>ins</Text></P1></P1group><P1group><Title>Saving</Title><P><Text>kept</Text></P></P1group></Chapter></Part>
+</Body><Schedules><Schedule><Number>SCHEDULE 1</Number><TitleBlock><Title>Forms</Title></TitleBlock><ScheduleBody><P1><Pnumber>1</Pnumber><Text>para</Text></P1></ScheduleBody></Schedule></Schedules></Primary></Legislation>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []schema.Article{
+		{Number: "1", Label: "One", Text: "One 1 First second term"},
+		{Number: "2", Label: "Two", Text: "Two 2 Insert 9A quoted"},
+		{Number: "3", Text: "3 bare"},
+		{Number: "4", Label: "Pair", Text: "4 four"},
+		{Number: "5", Label: "Pair", Text: "5 five"},
+		{Number: "28A", Label: "New", Text: "New 28A ins"},
+		{Number: "Saving", Label: "Saving", Text: "Saving kept"},
+		{Number: "SCHEDULE 1", Label: "Forms", Text: "SCHEDULE 1 Forms 1 para"},
+	}
+	if got := Articles(l); !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }
