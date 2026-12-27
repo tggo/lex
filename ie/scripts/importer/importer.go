@@ -28,7 +28,7 @@ const (
 	DefaultEISBBase = "http://www.irishstatutebook.ie"
 	DefaultUA       = "lex/0.1 (+https://github.com/tggo/lex)"
 	// DefaultRatePerSec throttles requests to be a polite client.
-	DefaultRatePerSec = 1.5 // the statute book answers 403 when crawled faster
+	DefaultRatePerSec = 0.2 // robots.txt of the statute book: Crawl-delay 5; it answers 403 when crawled faster
 	pageLimit         = 500
 	maxRetries        = 4
 )

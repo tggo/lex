@@ -72,7 +72,7 @@ go run ./uk/scripts/import -out uk/data/graph -types ukpga,uksi -from 2000 -to 2
 ```
 
 Flags: `-out`, `-base`, `-ua`, `-types ukpga,uksi,…`, `-from`, `-to`,
-`-rps` (request rate limit, default 5/s). A year range is required (defaults to
+`-rps` (request rate limit, default 0.2/s, the `Crawl-delay: 5` of robots.txt). A year range is required (defaults to
 the current year) so a bare run is bounded.
 
 - `scripts/clml/` — pure, offline parser + mapper: Atom feed + CLML `data.xml` →

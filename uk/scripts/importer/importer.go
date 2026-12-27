@@ -25,7 +25,7 @@ const (
 	DefaultBase = "https://www.legislation.gov.uk"
 	DefaultUA   = "lex/0.1 (+https://github.com/tggo/lex)"
 	// DefaultRatePerSec throttles requests to be a polite client.
-	DefaultRatePerSec = 5.0
+	DefaultRatePerSec = 0.2 // robots.txt: Crawl-delay 5
 	maxRetries        = 4
 	maxPages          = 1000 // safety cap on feed pagination
 )

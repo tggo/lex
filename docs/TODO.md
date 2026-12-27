@@ -64,6 +64,11 @@ a `TextAnalyzer` interface (tokenize → normalize → stem) so CJK languages fi
 - ✅ **CI automation** — `ci.yml` gates tests and 80% coverage; `datasets.yml`
   rebuilds the datasets monthly.
 - **France in CI** — needs the global dump plus all deltas; built by hand for now.
+- **Article text for Switzerland and Luxembourg** — `robots.txt` of
+  `fedlex.data.admin.ch` and `data.legilux.public.lu` disallows `/filestore/*`,
+  where the importers fetch article text (`-articles`). The SPARQL endpoints
+  (metadata) are not affected. Until the publishers permit it or another channel
+  is found, both are left out of the monthly rebuild.
 - **Refresh a downloaded dataset** — `lex` downloads only when there is no local
   dataset; updating means deleting `<cc>/data` by hand.
 - **Conditional/incremental cache** — use HTTP `If-Modified-Since`/ETag (or the

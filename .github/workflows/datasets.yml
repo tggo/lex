@@ -6,7 +6,9 @@ name: Rebuild datasets
 # or for one.
 #
 # France is not here: it needs the 1.2 GB global dump plus the daily deltas, see
-# fr/README.md.
+# fr/README.md. Switzerland and Luxembourg are not here either: robots.txt of
+# their data hosts disallows the /filestore/ paths the article text comes from,
+# see docs/TODO.md.
 on:
   schedule:
     - cron: "0 3 1 * *" # 03:00 UTC on the 1st of each month
@@ -47,8 +49,6 @@ jobs:
           - { cc: ie, args: "-articles -from 2013 -to $YEAR" }
           - { cc: au, args: "-articles -from 2024 -to $YEAR" }
           - { cc: pl, args: "-articles -publishers DU -from 2024 -to $YEAR" }
-          - { cc: ch, args: "-articles" }
-          - { cc: lu, args: "-articles -types LOI" }
           - { cc: fi, args: "-articles" }
           - { cc: es, args: "-articles" }
           - { cc: jp, args: "-articles -revisions" }

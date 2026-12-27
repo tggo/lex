@@ -115,6 +115,10 @@ failure is logged and skipped, never fatal.
 cites / consolidates edges from the `modifies` / `repeals` / `cites` /
 `consolidates` predicates.
 
+> **Note:** `robots.txt` of `data.legilux.public.lu` disallows `/filestore/*`, where
+> `-articles` fetches article text. Ask the publisher before running it at scale;
+> the metadata pass (SPARQL) is not affected.
+
 ## Status
 
 ✅ Metadata + relations pass works end-to-end (identity, French title, version

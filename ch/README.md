@@ -95,6 +95,10 @@ consolidation the article text came from. Without article text it is the work's
 `jolux:dateNoLongerInForce` when repealed (text frozen at repeal), else
 `jolux:dateEntryInForce`; status from the presence of `dateNoLongerInForce`.
 
+> **Note:** `robots.txt` of `fedlex.data.admin.ch` disallows `/filestore/*`, where
+> `-articles` fetches article text. Ask the publisher before running it at scale;
+> the metadata pass (SPARQL) is not affected.
+
 ## Status
 
 ✅ Metadata pass works end-to-end (identity via SR notation, German title +

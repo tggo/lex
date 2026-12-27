@@ -40,7 +40,9 @@ served representation and already carries full RDFa, so we parse it directly
 (analogous to how the PL importer pulls JSON + `text.html`). `data.oireachtas.ie`
 serves raw Akoma Ntoso XML but returns **403** without credentials, so it is not
 the no-auth channel; we do not use it. No `robots.txt` is present (404), so no
-crawl directives are violated; we still rate-limit.
+crawl directives are violated; we still rate-limit. *Amended
+  2026-12-27:* the site now has a `robots.txt` with `Crawl-delay: 5` (the act
+  pages are allowed), so the default rate is one request per five seconds.
 
 Sample RDFa from `eli/2015/act/60`:
 

@@ -109,7 +109,7 @@ not scraped HTML pages. The UK importer:
   channel-sanctioned, no HTML crawling.
 - Native ELI + CLML means a clean country mapping, on par with PL.
 - **Politeness**: the full corpus is large (tens of thousands of items across
-  all types and years); the importer rate-limits (default 5 req/s) and backs off
+  all types and years); the importer rate-limits (default one request per 5 s, the robots.txt `Crawl-delay`; was 5 req/s until 2026-12-27) and backs off
   on 429/5xx. Type and year-range flags allow incremental runs, and a year range
   is required (defaults to the current year) so a bare run is bounded.
 - Richer UK section granularity (subsections `P2`, paragraphs `P3`, schedules)
