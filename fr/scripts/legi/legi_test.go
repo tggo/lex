@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,10 +34,6 @@ func buildSampleAct(t *testing.T) *schema.Act {
 	if err != nil {
 		t.Fatalf("ParseTexteVersion: %v", err)
 	}
-	st, err := ParseTexteStruct(readFixture(t, "texte_struct.sample.xml"))
-	if err != nil {
-		t.Fatalf("ParseTexteStruct: %v", err)
-	}
 	a1, err := ParseArticle(readFixture(t, "article_1.sample.xml"))
 	if err != nil {
 		t.Fatalf("ParseArticle 1: %v", err)
@@ -46,7 +43,7 @@ func buildSampleAct(t *testing.T) *schema.Act {
 		t.Fatalf("ParseArticle 2: %v", err)
 	}
 	byID := map[string]*Article{a1.Common.ID: a1, a2.Common.ID: a2}
-	arts, liens := BuildArticles(st, byID)
+	arts, liens := BuildArticles(byID, tv.Repealed(), fixedTime)
 	act, err := ToAct(tv, arts, liens, fixedTime)
 	if err != nil {
 		t.Fatalf("ToAct: %v", err)
@@ -140,9 +137,6 @@ func TestParse_invalid(t *testing.T) {
 	if _, err := ParseTexteVersion([]byte("<nope")); err == nil {
 		t.Error("expected texte version parse error")
 	}
-	if _, err := ParseTexteStruct([]byte("<nope")); err == nil {
-		t.Error("expected struct parse error")
-	}
 	if _, err := ParseArticle([]byte("<nope")); err == nil {
 		t.Error("expected article parse error")
 	}
@@ -218,12 +212,43 @@ func TestVersionDateFallbacks(t *testing.T) {
 	}
 }
 
-func TestBuildArticles_missingBody(t *testing.T) {
-	st := &TexteStruct{Liens: []LienArt{{ID: "X", Num: "1"}, {ID: "Y", Num: "2"}}}
-	byID := map[string]*Article{"X": {Contenu: "hello"}}
-	arts, _ := BuildArticles(st, byID)
-	if len(arts) != 1 {
-		t.Fatalf("got %d articles, want 1 (Y has no body)", len(arts))
+// Every version of an article is a separate file; exactly the one that applies
+// on the as-of date may be used.
+func TestBuildArticles_picksVersionInForce(t *testing.T) {
+	v := func(num, etat, start, end, text string) *Article {
+		a := &Article{}
+		a.Contenu.Inner = text
+		a.Meta.Num, a.Meta.Etat, a.Meta.DateDebut, a.Meta.DateFin = num, etat, start, end
+		return a
+	}
+	versions := map[string]*Article{
+		"A1": v("1", "MODIFIE", "2000-01-01", "2020-01-01", "old"),
+		"A2": v("1", "VIGUEUR", "2020-01-01", "2999-01-01", "current"),
+		"A3": v("1", "VIGUEUR_DIFF", "2027-01-01", "2999-01-01", "future"),
+		"A5": v("1", "VIGUEUR_DIFF", "2999-01-01", "2999-01-01", "date not set"),
+		"A4": v("1", "MODIFIE_MORT_NE", "2021-01-01", "2999-01-01", "stillborn"),
+		"B1": v("2", "ABROGE", "2000-01-01", "2010-01-01", "repealed"),
+		"C1": v("3", "ABROGE_DIFF", "2000-01-01", "2027-01-01", "until 2027"),
+		"C0": v("3", "VIGUEUR", "1999-01-01", "2999-01-01", "3 of the annex"),
+		"D1": v("", "VIGUEUR", "2000-01-01", "2999-01-01", "annex I"),
+		"D2": v("", "VIGUEUR", "2000-01-01", "2999-01-01", "annex II"),
+	}
+	texts := func(repealed bool) map[string]string {
+		arts, _ := BuildArticles(versions, repealed, fixedTime)
+		m := map[string]string{}
+		for _, a := range arts {
+			m[a.Number] = a.Text
+		}
+		return m
+	}
+	want := map[string]string{"1": "current", "3": "until 2027", "3 (C0)": "3 of the annex", "D1": "annex I", "D2": "annex II"}
+	if got := texts(false); !maps.Equal(got, want) {
+		t.Errorf("in force: %v, want %v", got, want)
+	}
+	delete(want, "3 (C0)")
+	want["2"] = "repealed" // a repealed text keeps the last version of each article
+	if got := texts(true); !maps.Equal(got, want) {
+		t.Errorf("repealed text: %v, want %v", got, want)
 	}
 }
 
@@ -245,5 +270,12 @@ func TestToActFieldFallbacks(t *testing.T) {
 	}
 	if act.Number != "LEGITEXT999" {
 		t.Errorf("number = %q", act.Number)
+	}
+}
+
+func TestArticleText_keepsMarkedUpText(t *testing.T) {
+	got := articleText(`Intro<br/><p align="left">Le ma&icirc;tre de l'<b>ouvrage</b> :</p><p>1° A &amp; B</p><table><tr><td>x</td><td>y</td></tr></table>`)
+	if want := "Intro Le maître de l'ouvrage : 1° A & B x y"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

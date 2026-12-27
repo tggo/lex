@@ -57,6 +57,8 @@ type TexteVersion struct {
 		Num       string `xml:"NUM"`
 		DatePubli string `xml:"DATE_PUBLI"`
 		DateTexte string `xml:"DATE_TEXTE"`
+		// DerniereModification is the date of the latest consolidated state.
+		DerniereModification string `xml:"DERNIERE_MODIFICATION"`
 	} `xml:"META>META_SPEC>META_TEXTE_CHRONICLE"`
 	Version struct {
 		Titre     string `xml:"TITRE"`
@@ -66,24 +68,6 @@ type TexteVersion struct {
 		DateFin   string `xml:"DATE_FIN"`
 		Etat      string `xml:"ETAT"`
 	} `xml:"META>META_SPEC>META_TEXTE_VERSION"`
-}
-
-// LienArt is a <LIEN_ART> entry inside a TEXTELR STRUCT: a pointer to one
-// member article version.
-type LienArt struct {
-	ID     string `xml:"id,attr"`
-	Num    string `xml:"num,attr"`
-	Etat   string `xml:"etat,attr"`
-	Debut  string `xml:"debut,attr"`
-	Fin    string `xml:"fin,attr"`
-	Origin string `xml:"origine,attr"`
-}
-
-// TexteStruct is a LEGI TEXTELR document: the structure (table of contents) of
-// a text, listing its member articles.
-type TexteStruct struct {
-	XMLName xml.Name  `xml:"TEXTELR"`
-	Liens   []LienArt `xml:"STRUCT>LIEN_ART"`
 }
 
 // Lien is an outgoing <LIEN> from an article to another text/article.
@@ -111,8 +95,10 @@ type Article struct {
 		DateDebut string `xml:"DATE_DEBUT"`
 		DateFin   string `xml:"DATE_FIN"`
 	} `xml:"META>META_SPEC>META_ARTICLE"`
-	Contenu string `xml:"BLOC_TEXTUEL>CONTENU"`
-	Liens   []Lien `xml:"LIENS>LIEN"`
+	Contenu struct {
+		Inner string `xml:",innerxml"`
+	} `xml:"BLOC_TEXTUEL>CONTENU"`
+	Liens []Lien `xml:"LIENS>LIEN"`
 }
 
 // ParseTexteVersion decodes a TEXTE_VERSION document.
@@ -120,15 +106,6 @@ func ParseTexteVersion(b []byte) (*TexteVersion, error) {
 	var t TexteVersion
 	if err := xml.Unmarshal(b, &t); err != nil {
 		return nil, fmt.Errorf("legi: parse texte version: %w", err)
-	}
-	return &t, nil
-}
-
-// ParseTexteStruct decodes a TEXTELR document.
-func ParseTexteStruct(b []byte) (*TexteStruct, error) {
-	var t TexteStruct
-	if err := xml.Unmarshal(b, &t); err != nil {
-		return nil, fmt.Errorf("legi: parse texte struct: %w", err)
 	}
 	return &t, nil
 }
@@ -204,20 +181,20 @@ func yearOf(t *TexteVersion) int {
 // ABROGE / PERIME / ANNULE for texts no longer in force.
 func statusOf(etat string) schema.Status {
 	switch strings.ToUpper(strings.TrimSpace(etat)) {
-	case "VIGUEUR", "VIGUEUR_DIFF":
+	case "VIGUEUR", "VIGUEUR_DIFF", "ABROGE_DIFF": // ABROGE_DIFF: repeal scheduled, still applies
 		return schema.StatusInForce
-	case "ABROGE", "ABROGE_DIFF", "PERIME", "ANNULE", "DISJOINT", "MODIFIE_MORT_NE":
+	case "ABROGE", "PERIME", "ANNULE", "DISJOINT", "MODIFIE_MORT_NE":
 		return schema.StatusRepealed
 	default:
 		return schema.StatusUnknown
 	}
 }
 
-// versionDate is the MANDATORY as-of date. For a consolidated LEGI text the
-// best "in force as of" signal is the version's DATE_DEBUT (the date this
-// consolidated state took effect); we fall back to DATE_PUBLI then DATE_TEXTE.
+// versionDate is the MANDATORY as-of date: DERNIERE_MODIFICATION, the date of
+// the latest consolidated state. DATE_DEBUT is only a fallback: it is when the
+// text first took effect (1804 for the Code civil), not how current it is.
 func versionDate(t *TexteVersion) time.Time {
-	for _, s := range []string{t.Version.DateDebut, t.Chronicle.DatePubli, t.Chronicle.DateTexte} {
+	for _, s := range []string{t.Chronicle.DerniereModification, t.Version.DateDebut, t.Chronicle.DatePubli, t.Chronicle.DateTexte} {
 		if d := parseDate(s); !d.IsZero() {
 			return d
 		}
@@ -307,3 +284,6 @@ func ToAct(t *TexteVersion, articles []schema.Article, liens []Lien, retrievedAt
 		Expression: exp,
 	}, nil
 }
+
+// Repealed reports whether the text itself is no longer in force.
+func (t *TexteVersion) Repealed() bool { return statusOf(t.Version.Etat) == schema.StatusRepealed }

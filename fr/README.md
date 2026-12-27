@@ -20,18 +20,19 @@ free, no-auth XML. See [ADR-0016](../docs/adr/0016-fr-ingest-dila-legi-opendata.
 - Mirror / dataset page: data.gouv.fr — *"LEGI, codes, lois et règlements
   consolidés"*.
 
-Inside a dump, each text is **one `JORFTEXT…` directory** holding its objects;
+Inside a dump, each text is **one directory** holding its objects: `JORFTEXT…` for
+laws and decrees, `LEGITEXT…` for codes (under `code_en_vigueur/`);
 the importer walks the tarball once and groups files by that directory, then
 keys each text by the `LEGITEXT…` CID found in its version/struct filename:
 
 | Object | Path shape inside the tarball | Contents |
 |--------|-------------------------------|----------|
 | `TEXTE_VERSION` | `…/JORF/TEXT/<shard>/JORFTEXT…/texte/version/LEGITEXT….xml` | consolidated version: title, nature, dates, in-force state (the FRBR expression) |
-| `TEXTELR` | `…/JORFTEXT…/texte/struct/LEGITEXT….xml` | structure / TOC — member articles via `<LIEN_ART>` |
+| `TEXTELR` | `…/JORFTEXT…/texte/struct/LEGITEXT….xml` | structure / TOC (used only for its CID) |
 | `ARTICLE` | `…/JORFTEXT…/article/LEGI/ARTI/<shard>/LEGIARTI….xml` | one article: `NUM`, `ETAT`, dates, `<BLOC_TEXTUEL><CONTENU>`, `<LIENS>` |
 
 A text's articles are **co-located** under its own `JORFTEXT…` subtree, so a
-single pass over the tarball yields a complete CID→{version, struct, articles}
+single pass over the tarball yields a complete CID→{version, articles}
 index without any further fetches.
 
 A text's CID (e.g. `LEGITEXT000006070721`, the Code civil) maps to the human
@@ -68,7 +69,21 @@ LEGI's open-end sentinel `2999-01-01`.
 - `data/` — built artifacts (**gitignored**). Either built locally or downloaded
   from GitHub Releases.
 
+LEGI ships **every version** of an article, past and future, as its own file. The
+importer keeps the one that applies on the import date
+(`DATE_DEBUT <= today < DATE_FIN`). `eli:version_date` is the text's
+`DERNIERE_MODIFICATION`.
+
 ## Importer
+
+The published dataset holds all **codes**, built from the global dump plus every
+daily delta after it (download them first; `ls` sorts them oldest first):
+
+```bash
+go run ./fr/scripts/import -out fr/data -codes -articles \
+    -dump-file Freemium_legi_global_<date>.tar.gz \
+    -updates "$(ls LEGI_*.tar.gz | paste -sd, -)"
+```
 
 The importer downloads (or opens a local) **tarball**, stream-walks it with
 `archive/tar` + `compress/gzip`, builds the CID→entry index, and parses the
@@ -97,6 +112,9 @@ Flags:
 - `-base` — the `OPENDATA/LEGI` directory used to build `-delta` URLs.
 - `-cids` — comma-separated `LEGITEXT…` ids to import. **If omitted, every text
   found in the tarball is imported.**
+- `-codes` — import only the codes.
+- `-updates` — comma-separated local delta tarballs, oldest first, applied over
+  the dump.
 - `-articles` — also parse each text's co-located `ARTICLE` files.
 - `-out`, `-ua`.
 

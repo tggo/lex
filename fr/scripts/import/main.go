@@ -38,6 +38,8 @@ func main() {
 	flag.StringVar(&cfg.DumpPath, "dump-file", "", "path to an already-downloaded .tar.gz (skips network)")
 	flag.StringVar(&cfg.UA, "ua", importer.DefaultUA, "HTTP User-Agent")
 	flag.StringVar(&cids, "cids", "", "comma-separated LEGITEXT… ids to import (default: all texts in the tarball)")
+	updates := flag.String("updates", "", "comma-separated daily delta tarballs (local paths, oldest first) to apply over the dump")
+	flag.BoolVar(&cfg.CodesOnly, "codes", false, "import only the codes (Code civil, Code du travail, …)")
 	flag.BoolVar(&cfg.WithArticles, "articles", false, "also parse article text")
 	flag.Parse()
 
@@ -51,6 +53,10 @@ func main() {
 			name = "LEGI_" + delta + ".tar.gz"
 		}
 		cfg.DumpURL = strings.TrimRight(*base, "/") + "/" + name
+	}
+
+	if *updates != "" {
+		cfg.Updates = strings.Split(*updates, ",")
 	}
 
 	cfg.OutDir = filepath.Join(*root, "graph")

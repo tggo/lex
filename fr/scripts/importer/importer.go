@@ -13,13 +13,14 @@
 // indexes the per-object XML files by the text CID (LEGITEXT…) they belong to,
 // and feeds the bytes to the pure legi.Parse* functions.
 //
-// Inside a dump the files are laid out under a JORF text directory, e.g.
+// Inside a dump the files are laid out under a text directory (JORFTEXTnnn for
+// laws and decrees, LEGITEXTnnn for codes), e.g.
 //
 //	.../JORF/TEXT/<shard>/JORFTEXTnnn/texte/version/LEGITEXTnnn.xml  (TEXTE_VERSION)
 //	.../JORF/TEXT/<shard>/JORFTEXTnnn/texte/struct/LEGITEXTnnn.xml   (TEXTELR)
 //	.../JORF/TEXT/<shard>/JORFTEXTnnn/article/LEGI/ARTI/<shard>/LEGIARTInnn.xml (ARTICLE)
 //
-// so a text's articles are co-located under that text's JORFTEXT… subtree.
+// so a text's articles are co-located under that text's directory.
 package importer
 
 import (
@@ -28,6 +29,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/tggo/lex/fr/scripts/legi"
@@ -56,6 +58,13 @@ type Config struct {
 	// DumpPath (a local .tar.gz) takes precedence and skips the network.
 	DumpURL  string // absolute URL of a .tar.gz to download
 	DumpPath string // local path to an already-downloaded .tar.gz
+
+	// Updates are local paths of daily delta tarballs, oldest first, applied
+	// over the dump.
+	Updates []string
+
+	// CodesOnly imports only the codes (Code civil, Code du travail, …).
+	CodesOnly bool
 
 	Client *http.Client // defaults to http.DefaultClient if nil
 	Now    time.Time    // retrieval timestamp recorded on each act
@@ -87,8 +96,24 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	defer cleanup()
 
-	// Build the CID→entry index by walking the tarball once.
-	idx, err := indexTar(rc)
+	streams := []io.Reader{rc}
+	for _, p := range cfg.Updates {
+		f, err := os.Open(p)
+		if err != nil {
+			return 0, err
+		}
+		defer f.Close()
+		streams = append(streams, f)
+	}
+	var keep func(string) bool
+	if cfg.CodesOnly {
+		keep = func(name string) bool {
+			return strings.Contains(name, "/code_en_vigueur/") || strings.Contains(name, "/code_non_vigueur/")
+		}
+	}
+
+	// Build the CID→entry index by walking the tarballs once.
+	idx, err := indexTar(keep, streams...)
 	if err != nil {
 		return 0, fmt.Errorf("walk tarball: %w", err)
 	}
@@ -148,20 +173,16 @@ func buildAct(te *textEntry, withArticles bool, now time.Time) (*schema.Act, err
 
 	var arts []schema.Article
 	var liens []legi.Lien
-	if withArticles && te.struct_ != nil {
-		tstruct, err := legi.ParseTexteStruct(te.struct_)
-		if err != nil {
-			return nil, err
-		}
-		byID := map[string]*legi.Article{}
+	if withArticles {
+		versions := make(map[string]*legi.Article, len(te.articles))
 		for id, raw := range te.articles {
 			a, err := legi.ParseArticle(raw)
 			if err != nil {
 				return nil, fmt.Errorf("article %s: %w", id, err)
 			}
-			byID[a.Common.ID] = a
+			versions[id] = a
 		}
-		arts, liens = legi.BuildArticles(tstruct, byID)
+		arts, liens = legi.BuildArticles(versions, tv.Repealed(), now)
 	}
 
 	return legi.ToAct(tv, arts, liens, now)

@@ -11,12 +11,11 @@ import (
 )
 
 // textEntry holds the raw XML bytes for one LEGI text, collected from a single
-// pass over a tarball: its TEXTE_VERSION, its TEXTELR struct, and the ARTICLE
-// files co-located under its JORFTEXT… subtree (keyed by LEGIARTI… id).
+// pass over the tarballs: its TEXTE_VERSION and the ARTICLE files co-located
+// under its directory (keyed by LEGIARTI… id).
 type textEntry struct {
 	cid      string
 	version  []byte            // texte/version/LEGITEXT….xml
-	struct_  []byte            // texte/struct/LEGITEXT….xml
 	articles map[string][]byte // LEGIARTI… → ARTICLE xml
 }
 
@@ -35,14 +34,12 @@ func (ti *tarIndex) cids() []string {
 	return out
 }
 
-func (ti *tarIndex) entry(jorf string) *textEntry {
-	// Articles live under JORFTEXT… but are keyed to the text by the parent
-	// JORFTEXT directory; we index everything by the JORFTEXT id so version,
-	// struct and articles for the same text land in the same entry.
-	te := ti.byCID[jorf]
+func (ti *tarIndex) entry(dir string) *textEntry {
+	// Article paths name only the text directory, so files are grouped by it.
+	te := ti.byCID[dir]
 	if te == nil {
 		te = &textEntry{articles: map[string][]byte{}}
-		ti.byCID[jorf] = te
+		ti.byCID[dir] = te
 	}
 	return te
 }
@@ -53,24 +50,48 @@ var (
 	reStruct  = regexp.MustCompile(`(?:^|/)texte/struct/(LEGITEXT\d+)\.xml$`)
 	// An ARTICLE file under …/article/LEGI/ARTI/<shard>/LEGIARTI….xml.
 	reArticle = regexp.MustCompile(`(?:^|/)article/.*?(LEGIARTI\d+)\.xml$`)
-	// The JORFTEXT… directory segment that groups one text's files.
-	reJORF = regexp.MustCompile(`(JORFTEXT\d+)`)
+	// The directory that groups one text's files: JORFTEXT… for laws and
+	// decrees, LEGITEXT… for codes.
+	reTextDir = regexp.MustCompile(`((?:JORF|LEGI)TEXT\d+)/`)
 )
 
-// indexTar walks a gzip-compressed tar stream once and builds the CID→entry
-// index. Files are grouped by the JORFTEXT… directory segment in their path
-// (the real DILA layout), and the index is then rekeyed to the LEGITEXT… CID
-// found in each text's version/struct filename.
-func indexTar(r io.Reader) (*tarIndex, error) {
+// indexTar walks gzip-compressed tar streams and builds the CID→entry index.
+// Later streams are updates: a file replaces the same file of an earlier one,
+// which is how DILA's daily deltas apply to the global dump. keep selects files
+// by path (nil = all). Files are grouped by text directory, and the index is
+// then rekeyed to the LEGITEXT… CID found in each version/struct filename.
+func indexTar(keep func(name string) bool, streams ...io.Reader) (*tarIndex, error) {
+	byDir := &tarIndex{byCID: map[string]*textEntry{}}
+	for _, r := range streams {
+		if err := byDir.add(r, keep); err != nil {
+			return nil, err
+		}
+	}
+
+	// Rekey by LEGITEXT CID. Entries without a version or struct file have no
+	// CID and cannot become an act: they are dropped.
+	out := &tarIndex{byCID: map[string]*textEntry{}}
+	for _, te := range byDir.byCID {
+		if te.cid != "" && te.version != nil {
+			out.byCID[te.cid] = te
+		}
+	}
+	return out, nil
+}
+
+// add indexes one tarball by text directory, replacing files already seen.
+func (ti *tarIndex) add(r io.Reader, keep func(name string) bool) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer gz.Close()
 
-	// First group everything by the JORFTEXT directory, since articles only
-	// carry the JORFTEXT in their path, not the LEGITEXT CID.
-	byJORF := &tarIndex{byCID: map[string]*textEntry{}}
+	// A delta lists the files DILA removed in liste_suppression_legi.dat. They
+	// are dropped at the end, except those this same delta ships again.
+	var removed []string
+	added := map[string]bool{} // text directory + file id
+
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -78,61 +99,70 @@ func indexTar(r io.Reader) (*tarIndex, error) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
+		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
 		name := path.Clean(hdr.Name)
-		if !strings.HasSuffix(name, ".xml") {
+		if path.Base(name) == "liste_suppression_legi.dat" {
+			b, err := io.ReadAll(tr)
+			if err != nil {
+				return err
+			}
+			removed = strings.Fields(string(b))
+			continue
+		}
+		if !strings.HasSuffix(name, ".xml") || (keep != nil && !keep(name)) {
 			continue
 		}
 
-		jm := reJORF.FindStringSubmatch(name)
+		jm := reTextDir.FindStringSubmatch(name)
 		if jm == nil {
-			continue // not part of a JORF text subtree
+			continue // not part of a text subtree
 		}
-		jorf := jm[1]
+		dir := jm[1]
 
 		switch {
 		case reVersion.MatchString(name):
 			b, err := io.ReadAll(tr)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			te := byJORF.entry(jorf)
+			te := ti.entry(dir)
 			te.version = b
+			added[dir+"/version"] = true
 			te.cid = reVersion.FindStringSubmatch(name)[1]
 		case reStruct.MatchString(name):
-			b, err := io.ReadAll(tr)
-			if err != nil {
-				return nil, err
-			}
-			te := byJORF.entry(jorf)
-			te.struct_ = b
+			te := ti.entry(dir)
 			if te.cid == "" {
 				te.cid = reStruct.FindStringSubmatch(name)[1]
 			}
 		case reArticle.MatchString(name):
 			b, err := io.ReadAll(tr)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			te := byJORF.entry(jorf)
+			te := ti.entry(dir)
 			id := reArticle.FindStringSubmatch(name)[1]
 			te.articles[id] = b
+			added[dir+"/"+id] = true
 		}
 	}
 
-	// Rekey by LEGITEXT CID. Texts whose version/struct revealed a CID are
-	// keyed by it; entries that only had articles (no version) are dropped,
-	// they cannot be turned into an act.
-	out := &tarIndex{byCID: map[string]*textEntry{}}
-	for _, te := range byJORF.byCID {
-		if te.cid == "" {
+	for _, name := range removed {
+		name += ".xml" // listed without the extension
+		dm := reTextDir.FindStringSubmatch(name)
+		if dm == nil || ti.byCID[dm[1]] == nil {
 			continue
 		}
-		out.byCID[te.cid] = te
+		te := ti.byCID[dm[1]]
+		if m := reArticle.FindStringSubmatch(name); m != nil && !added[dm[1]+"/"+m[1]] {
+			delete(te.articles, m[1])
+		}
+		if reVersion.MatchString(name) && !added[dm[1]+"/version"] {
+			te.version = nil
+		}
 	}
-	return out, nil
+	return nil
 }

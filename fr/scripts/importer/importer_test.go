@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,7 +213,7 @@ func TestIndexTar_orphanArticles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	idx, err := indexTar(&buf)
+	idx, err := indexTar(nil, &buf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,5 +320,53 @@ func TestDownload_contextCancel(t *testing.T) {
 	cfg.Client = srv.Client()
 	if _, err := Run(ctx, cfg); err == nil {
 		t.Error("expected error when context cancelled during backoff")
+	}
+}
+
+// Codes live in LEGITEXT… directories, and a later delta replaces files of the
+// dump: here it closes the old wording of article 1 and adds the new one.
+func TestRun_codesWithUpdates(t *testing.T) {
+	const dir = "legi/global/code_et_TNC_en_vigueur/code_en_vigueur/LEGI/TEXT/00/LEGITEXT000000000007"
+	version := func(mod string) string {
+		return `<TEXTE_VERSION><META><META_COMMUN><ID>LEGITEXT000000000007</ID><NATURE>CODE</NATURE></META_COMMUN>` +
+			`<META_SPEC><META_TEXTE_CHRONICLE><CID>LEGITEXT000000000007</CID><DATE_PUBLI>2999-01-01</DATE_PUBLI><DATE_TEXTE>2999-01-01</DATE_TEXTE>` +
+			`<DERNIERE_MODIFICATION>` + mod + `</DERNIERE_MODIFICATION></META_TEXTE_CHRONICLE>` +
+			`<META_TEXTE_VERSION><TITRE>Code test</TITRE><ETAT>VIGUEUR</ETAT><DATE_DEBUT>1973-01-03</DATE_DEBUT></META_TEXTE_VERSION></META_SPEC></META></TEXTE_VERSION>`
+	}
+	article := func(end, text string, start string) string {
+		return `<ARTICLE><META><META_SPEC><META_ARTICLE><NUM>L1</NUM><ETAT>VIGUEUR</ETAT><DATE_DEBUT>` + start +
+			`</DATE_DEBUT><DATE_FIN>` + end + `</DATE_FIN></META_ARTICLE></META_SPEC></META><BLOC_TEXTUEL><CONTENU>` + text + `</CONTENU></BLOC_TEXTUEL></ARTICLE>`
+	}
+	cfg := baseCfg(t)
+	cfg.TextCIDs, cfg.WithArticles, cfg.CodesOnly = nil, true, true
+	cfg.DumpPath = makeTar(t, map[string]string{
+		dir + "/texte/version/LEGITEXT000000000007.xml":                                                                           version("2025-01-01"),
+		dir + "/article/LEGI/ARTI/LEGIARTI000000000001.xml":                                                                       article("2999-01-01", "old", "2000-01-01"),
+		dir + "/article/LEGI/ARTI/LEGIARTI000000000009.xml":                                                                       strings.Replace(article("2999-01-01", "withdrawn", "2000-01-01"), "L1", "L9", 1),
+		"legi/global/code_et_TNC_en_vigueur/TNC_en_vigueur/JORF/TEXT/JORFTEXT000000000008/texte/version/LEGITEXT000000000008.xml": version("2025-01-01"),
+	})
+	cfg.Updates = []string{makeTar(t, map[string]string{
+		// 9 is removed; 2 is listed too, but shipped again by the same delta.
+		"20260501-1/liste_suppression_legi.dat":                             dir + "/article/LEGI/ARTI/LEGIARTI000000000009\n" + dir + "/article/LEGI/ARTI/LEGIARTI000000000002\n",
+		"20260501-1/" + dir + "/texte/version/LEGITEXT000000000007.xml":     version("2026-05-01"),
+		"20260501-1/" + dir + "/article/LEGI/ARTI/LEGIARTI000000000001.xml": article("2026-05-01", "old", "2000-01-01"),
+		"20260501-1/" + dir + "/article/LEGI/ARTI/LEGIARTI000000000002.xml": article("2999-01-01", "new", "2026-05-01"),
+	})}
+	n, err := Run(context.Background(), cfg)
+	if err != nil || n != 1 {
+		t.Fatalf("Run = %d, %v; want 1 (the code only)", n, err)
+	}
+	st, err := store.Open(cfg.OutDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, err := st.GetAct(schema.ResourceURI("fr", "code", 1973, "LEGITEXT000000000007"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := a.Expression
+	if len(e.Articles) != 1 || e.Articles[0].Text != "new" || e.VersionDate.Format("2006-01-02") != "2026-05-01" {
+		t.Errorf("as of %v, articles = %+v", e.VersionDate, e.Articles)
 	}
 }

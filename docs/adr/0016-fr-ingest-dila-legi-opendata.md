@@ -115,3 +115,13 @@ OAuth-gated PISTE API and never scraping the Légifrance UI. The FR importer:
     the current consolidated text only — additive later, no schema change.
 - No network in tests — real-shaped LEGI XML fixtures are committed under
   `fr/scripts/legi/testdata/` and served via `httptest`.
+
+## Update 2026-12-27
+
+Codes are imported (they live in `LEGITEXT…` directories, which were skipped),
+daily deltas are applied over the dump, only the article version in force is
+kept, and `eli:version_date` comes from `DERNIERE_MODIFICATION` instead of
+`DATE_DEBUT`.
+
+Article text is taken with its markup: before, everything inside `<p>` was lost.
+The deletion list in each delta (`liste_suppression_legi.dat`) is applied.
