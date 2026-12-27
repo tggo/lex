@@ -21,6 +21,7 @@ func main() {
 	flag.StringVar(&cfg.BaseURL, "base", importer.DefaultBase, "BOE consolidated-legislation base URL")
 	flag.StringVar(&cfg.UA, "ua", importer.DefaultUA, "HTTP User-Agent")
 	flag.IntVar(&cfg.Limit, "limit", 0, "max number of acts to import (0 = no bound)")
+	flag.IntVar(&cfg.Offset, "offset", 0, "list position to start from, to resume a stopped run")
 	flag.BoolVar(&cfg.WithArticles, "articles", false, "also fetch and parse article text")
 	flag.Float64Var(&cfg.RatePerSec, "rps", importer.DefaultRatePerSec, "request rate limit per second")
 	flag.Parse()

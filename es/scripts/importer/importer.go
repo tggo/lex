@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"time"
 
@@ -28,6 +29,7 @@ const (
 	DefaultRatePerSec = 5.0
 	pageLimit         = 100
 	maxRetries        = 4
+	maxSkipped        = 20 // more acts than this failing means the source is down
 )
 
 // Config controls an import run.
@@ -40,6 +42,7 @@ type Config struct {
 	Client       *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now          time.Time    // retrieval timestamp recorded on each act
 	Limit        int          // max acts to import (0 = no bound)
+	Offset       int          // list position to start from, to resume a stopped run
 	WithArticles bool         // also fetch each norm's texto and parse articles
 	RatePerSec   float64      // request rate limit; <=0 disables throttling
 }
@@ -72,8 +75,11 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		c.idx = idx
 	}
 
+	// An act the source fails to serve is set aside and tried again after all the
+	// others, so one bad answer does not end a run of hours.
 	total := 0
-	for offset := 0; ; {
+	var failed []string
+	for offset := cfg.Offset; ; {
 		url := fmt.Sprintf("%s?limit=%d&offset=%d", c.cfg.BaseURL, pageLimit, offset)
 		b, err := c.fetch(ctx, url, "application/json")
 		if err != nil {
@@ -87,7 +93,14 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			break
 		}
 		for _, item := range items {
-			if err := c.importNorm(ctx, st, item.Identificador); err != nil {
+			act, err := c.fetchNorm(ctx, item.Identificador)
+			if err != nil {
+				if failed = append(failed, item.Identificador); ctx.Err() != nil || len(failed) > maxSkipped {
+					return total, fmt.Errorf("import %s: %w", item.Identificador, err)
+				}
+				continue
+			}
+			if err := c.storeAct(st, act); err != nil {
 				return total, fmt.Errorf("import %s: %w", item.Identificador, err)
 			}
 			total++
@@ -100,6 +113,17 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			break
 		}
 	}
+	for _, id := range failed {
+		act, err := c.fetchNorm(ctx, id)
+		if err != nil {
+			log.Printf("es import: skipping %s: %v", id, err)
+			continue
+		}
+		if err := c.storeAct(st, act); err != nil {
+			return total, fmt.Errorf("import %s: %w", id, err)
+		}
+		total++
+	}
 	return total, nil
 }
 
@@ -110,43 +134,44 @@ type client struct {
 	idx     *search.Index
 }
 
-// importNorm fetches one norm's metadatos (+analisis, +texto) and stores it.
-func (c *client) importNorm(ctx context.Context, st *store.Store, id string) error {
+// fetchNorm fetches one norm's metadatos (+analisis, +texto) and builds its act.
+func (c *client) fetchNorm(ctx context.Context, id string) (*schema.Act, error) {
 	base := c.cfg.BaseURL + "/id/" + id
 
 	mb, err := c.fetch(ctx, base+"/metadatos", "application/json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	meta, err := boe.ParseMetadatos(mb)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ab, err := c.fetch(ctx, base+"/analisis", "application/json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	an, err := boe.ParseAnalisis(ab)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var arts []schema.Article
 	if c.cfg.WithArticles {
 		tb, err := c.fetch(ctx, base+"/texto", "application/xml")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if arts, err = boe.ParseArticles(tb); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
-	act, err := boe.ToAct(meta, an, arts, c.cfg.Now)
-	if err != nil {
-		return err
-	}
+	return boe.ToAct(meta, an, arts, c.cfg.Now)
+}
+
+// storeAct writes one act to the graph and the index.
+func (c *client) storeAct(st *store.Store, act *schema.Act) error {
 	if err := st.AddAct(act); err != nil {
 		return err
 	}

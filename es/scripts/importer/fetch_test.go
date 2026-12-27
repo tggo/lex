@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,7 +44,11 @@ func (c *client) importOne(t *testing.T, id string) error {
 	if c.cfg.Now.IsZero() {
 		c.cfg.Now = time.Date(2026, 5, 27, 0, 0, 0, 0, time.UTC)
 	}
-	return c.importNorm(context.Background(), st, id)
+	act, err := c.fetchNorm(context.Background(), id)
+	if err != nil {
+		return err
+	}
+	return c.storeAct(st, act)
 }
 
 func TestFetch_retryThenSuccess(t *testing.T) {
@@ -145,5 +150,59 @@ func TestLimiter(t *testing.T) {
 	}
 	if newLimiter(0).interval != 0 {
 		t.Error("rate<=0 should disable throttling")
+	}
+}
+
+// failingServer lists sampleID and a second norm whose metadatos answer 404 for
+// the first failures requests; afterwards it is served like the sample.
+func failingServer(t *testing.T, failures int32) *httptest.Server {
+	fx := filepath.Join("..", "boe", "testdata")
+	mux := http.NewServeMux()
+	mux.HandleFunc("/datosabiertos/api/legislacion-consolidada", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":{"code":"200"},"data":[{"identificador":"BAD"},{"identificador":"` + sampleID + `"}]}`))
+	})
+	base := "/datosabiertos/api/legislacion-consolidada/id/"
+	for _, id := range []string{"BAD", sampleID} {
+		mux.HandleFunc(base+id+"/metadatos", fileHandler(t, fx, "norma_metadatos.sample.json"))
+		mux.HandleFunc(base+id+"/analisis", fileHandler(t, fx, "norma_analisis.sample.json"))
+	}
+	var calls int32
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == base+"BAD/metadatos" && atomic.AddInt32(&calls, 1) <= failures {
+			http.NotFound(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
+}
+
+// One act the source fails to serve is retried at the end, and never ends the run.
+func TestRun_failedActIsRetriedAtTheEnd(t *testing.T) {
+	for failures, want := range map[int32]int{1: 2, 100: 1} {
+		srv := failingServer(t, failures)
+		n, err := Run(context.Background(), baseCfg(t, srv))
+		srv.Close()
+		if err != nil || n != want {
+			t.Errorf("%d failures: imported %d acts, err %v; want %d", failures, n, err, want)
+		}
+	}
+}
+
+// A source that is down must fail the run, not publish a thin dataset.
+func TestRun_manyFailuresStop(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/datosabiertos/api/legislacion-consolidada" {
+			http.NotFound(w, r)
+			return
+		}
+		items := make([]string, maxSkipped+5)
+		for i := range items {
+			items[i] = `{"identificador":"X"}`
+		}
+		_, _ = w.Write([]byte(`{"status":{"code":"200"},"data":[` + strings.Join(items, ",") + `]}`))
+	}))
+	defer srv.Close()
+	if _, err := Run(context.Background(), baseCfg(t, srv)); err == nil {
+		t.Error("Run succeeded although the source served no act")
 	}
 }

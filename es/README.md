@@ -78,7 +78,7 @@ go run ./es/scripts/import -out es/data/graph -limit 50 -articles
 go run ./es/scripts/import -out es/data/graph -articles
 ```
 
-Flags: `-out`, `-base`, `-ua`, `-limit`, `-articles`, `-rps` (request rate
+Flags: `-out`, `-base`, `-ua`, `-limit`, `-offset` (resume a stopped run), `-articles`, `-rps` (request rate
 limit, default 5/s).
 
 - `scripts/boe/` — pure, offline parser + mapper: list / metadatos / analisis /
