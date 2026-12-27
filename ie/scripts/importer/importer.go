@@ -170,7 +170,16 @@ func (c *client) importAct(ctx context.Context, st *store.Store, item eisb.ListI
 		log.Printf("ie import: skipping %s: fetch: %v", id, err)
 		return false, nil
 	}
-	act, err := eisb.ParseAct(b, item, c.cfg.Now)
+	var metaPage []byte
+	if !eisb.HasMetadata(b) {
+		if metaPage, err = c.fetch(ctx, c.cfg.EISBBase+eisb.HTMLPath(id), "text/html"); err != nil {
+			if ctx.Err() != nil {
+				return false, err
+			}
+			log.Printf("ie import: %s: no metadata page, amendments unknown: %v", id, err)
+		}
+	}
+	act, err := eisb.ParseAct(b, metaPage, item, c.cfg.Now)
 	if err != nil {
 		log.Printf("ie import: skipping %s: parse: %v", id, err)
 		return false, nil

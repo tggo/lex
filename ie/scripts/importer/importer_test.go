@@ -200,7 +200,7 @@ func TestImportYear_unparseableActSkipped(t *testing.T) {
 	})
 	mux.HandleFunc("/eli/", func(w http.ResponseWriter, r *http.Request) {
 		// Private-act print path is the normalised prv/1, and the page lacks ELI metadata.
-		if r.URL.Path != "/eli/2023/prv/1/enacted/en/print.html" {
+		if p := r.URL.Path; p != "/eli/2023/prv/1/enacted/en/print.html" && p != "/eli/2023/prv/1/enacted/en/html" {
 			t.Errorf("fetched %q, want normalised prv/1 print path", r.URL.Path)
 		}
 		_, _ = w.Write([]byte("<html><body><p>bare private act</p></body></html>"))

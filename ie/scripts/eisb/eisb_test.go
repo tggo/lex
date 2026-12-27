@@ -27,7 +27,7 @@ func readFixture(t *testing.T, name string) []byte {
 
 func buildSampleAct(t *testing.T) *schema.Act {
 	t.Helper()
-	act, err := ParseAct(readFixture(t, "act.sample.html"), ListItem{}, fixedTime)
+	act, err := ParseAct(readFixture(t, "act.sample.html"), nil, ListItem{}, fixedTime)
 	if err != nil {
 		t.Fatalf("ParseAct: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestParseActList_invalid(t *testing.T) {
 }
 
 func TestParseAct_invalidHTMLNoMeta(t *testing.T) {
-	if _, err := ParseAct([]byte("<html><body><p>hi</p></body></html>"), ListItem{}, fixedTime); err == nil {
+	if _, err := ParseAct([]byte("<html><body><p>hi</p></body></html>"), nil, ListItem{}, fixedTime); err == nil {
 		t.Error("expected error when no ELI metadata present")
 	}
 }
@@ -275,15 +275,37 @@ func TestSectionAnchorNum(t *testing.T) {
 func TestParseAct_noMetadataUsesListEntry(t *testing.T) {
 	item := ListItem{Year: 2015, Number: "57", Title: "Prisons Act 2015", StatuteBookID: "2015/act/57", DateSigned: "2015-12-25"}
 	// Without sections either, it is an error page served with status 200.
-	if _, err := ParseAct([]byte("<html><body>Try again later</body></html>"), item, fixedTime); err == nil {
+	if _, err := ParseAct([]byte("<html><body>Try again later</body></html>"), nil, item, fixedTime); err == nil {
 		t.Error("a page that is not an act was accepted")
 	}
-	act, err := ParseAct([]byte(`<html><body><table><tr><td><a name="sec1"></a><p>1. Text of section 1.</p></td></tr></table></body></html>`), item, fixedTime)
+	act, err := ParseAct([]byte(`<html><body><table><tr><td><a name="sec1"></a><p>1. Text of section 1.</p></td></tr></table></body></html>`), nil, item, fixedTime)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if act.Year != 2015 || act.Number != "57" || act.Expression.Title != "Prisons Act 2015" ||
 		act.Expression.VersionDate.Format("2006-01-02") != "2015-12-25" {
 		t.Errorf("act = %+v, expression = %+v", act, act.Expression)
+	}
+}
+
+func TestParseAct_metadataFromOtherPage(t *testing.T) {
+	print := []byte(`<html><body><table><tr><td><a name="sec1"></a><p>1. Text of section 1.</p></td></tr></table></body></html>`)
+	metaPage := readFixture(t, "act.sample.html")
+	if HasMetadata(print) || !HasMetadata(metaPage) {
+		t.Fatal("HasMetadata is wrong")
+	}
+	act, err := ParseAct(print, metaPage, ListItem{Title: "from the list", StatuteBookID: "2015/act/60", DateSigned: "2015-12-25"}, fixedTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := buildSampleAct(t)
+	if len(act.Expression.Amends) == 0 || len(act.Expression.Amends) != len(want.Expression.Amends) || act.Expression.Title != want.Expression.Title {
+		t.Errorf("metadata not taken from the other page: %+v", act.Expression)
+	}
+	if len(act.Expression.Articles) != 1 {
+		t.Errorf("got %d sections, want the 1 of the print page", len(act.Expression.Articles))
+	}
+	if _, err := ParseAct([]byte("<html><body>Try again later</body></html>"), metaPage, ListItem{}, fixedTime); err == nil {
+		t.Error("a print page without sections was accepted")
 	}
 }

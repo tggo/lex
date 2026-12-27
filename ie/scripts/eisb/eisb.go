@@ -141,6 +141,18 @@ func PrintPath(statuteBookID string) string {
 	return "/eli/" + statuteBookID + "/enacted/en/print.html"
 }
 
+// HTMLPath is the act's contents page. It carries the same ELI metadata block as
+// the print page, and has it for the few acts whose print page lacks it.
+func HTMLPath(statuteBookID string) string {
+	return "/eli/" + statuteBookID + "/enacted/en/html"
+}
+
+// HasMetadata reports whether a page carries the ELI metadata block.
+func HasMetadata(htmlBytes []byte) bool {
+	doc, err := html.Parse(bytes.NewReader(htmlBytes))
+	return err == nil && extractMeta(doc).ELIPath != ""
+}
+
 // PrintURL returns the absolute eISB English print-HTML URL for an act ELI path.
 func PrintURL(statuteBookID string) string {
 	return eISBHost + PrintPath(statuteBookID)
@@ -157,15 +169,22 @@ type Meta struct {
 }
 
 // ParseAct parses an eISB act print page into a schema.Act. retrievedAt is
-// recorded as lex:retrievedAt. The eISB serves some pages without their ELI
-// metadata block; identity, title and date then come from listed, the act's
+// recorded as lex:retrievedAt. The eISB serves some print pages without their
+// ELI metadata block; it is then read from metaPage (the page at HTMLPath, may be
+// nil), and failing that identity, title and date come from listed, the act's
 // entry in the Oireachtas list.
-func ParseAct(htmlBytes []byte, listed ListItem, retrievedAt time.Time) (*schema.Act, error) {
+func ParseAct(htmlBytes, metaPage []byte, listed ListItem, retrievedAt time.Time) (*schema.Act, error) {
 	doc, err := html.Parse(bytes.NewReader(htmlBytes))
 	if err != nil {
 		return nil, fmt.Errorf("eisb: parse html: %w", err)
 	}
 	meta := extractMeta(doc)
+	noMeta := meta.ELIPath == ""
+	if noMeta && metaPage != nil {
+		if d, err := html.Parse(bytes.NewReader(metaPage)); err == nil {
+			meta = extractMeta(d)
+		}
+	}
 	fromList := meta.ELIPath == "" && listed.DateSigned != ""
 	if fromList {
 		meta.ELIPath = listed.StatuteBookID
@@ -182,7 +201,7 @@ func ParseAct(htmlBytes []byte, listed ListItem, retrievedAt time.Time) (*schema
 
 	slug := TypeSlug(meta.TypeDocument, typeWord)
 	arts := extractSections(doc)
-	if fromList && len(arts) == 0 {
+	if noMeta && len(arts) == 0 {
 		return nil, fmt.Errorf("eisb: page has neither metadata nor sections, not an act page")
 	}
 
