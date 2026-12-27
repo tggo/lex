@@ -64,11 +64,11 @@ jobs:
         if: ${{ !inputs.country || inputs.country == matrix.cc }}
         env:
           GH_TOKEN: ${{ github.token }}
-          CC: ${{ matrix.cc }}
+          COUNTRY: ${{ matrix.cc }}
         run: |
           YEAR=$(date +%Y)
-          go run "./$CC/scripts/import" -out "$CC/data" ${{ matrix.args }}
-          tar -C "$CC/data" -czf "lex-$CC.tar.gz" graph index.fts
+          go run "./$COUNTRY/scripts/import" -out "$COUNTRY/data" ${{ matrix.args }}
+          tar -C "$COUNTRY/data" -czf "lex-$COUNTRY.tar.gz" graph index.fts
 
           gh release view datasets >/dev/null 2>&1 ||
             gh release create datasets --latest=false --title "Prebuilt datasets" \
@@ -76,11 +76,11 @@ jobs:
             true # another job of the matrix has just created it
 
           # A source that half-answers must not replace a good dataset.
-          new=$(stat -c %s "lex-$CC.tar.gz")
+          new=$(stat -c %s "lex-$COUNTRY.tar.gz")
           old=$(gh release view datasets --json assets \
-            -q ".assets[] | select(.name == \"lex-$CC.tar.gz\") | .size")
+            -q ".assets[] | select(.name == \"lex-$COUNTRY.tar.gz\") | .size")
           if [ "$new" -lt $(( ${old:-0} * 7 / 10 )) ]; then
-            echo "::error::lex-$CC.tar.gz is $new bytes, published one is $old: not publishing"
+            echo "::error::lex-$COUNTRY.tar.gz is $new bytes, published one is $old: not publishing"
             exit 1
           fi
-          gh release upload datasets "lex-$CC.tar.gz" --clobber
+          gh release upload datasets "lex-$COUNTRY.tar.gz" --clobber
