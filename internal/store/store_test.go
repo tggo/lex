@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tggo/lex/internal/schema"
 )
@@ -274,4 +277,79 @@ func assertActEqual(t *testing.T, want, got *schema.Act) {
 			t.Errorf("cites[%d] = %q, want %q", i, g.Cites[i], w.Cites[i])
 		}
 	}
+}
+
+// Badger refuses keys over 65000 bytes and object values are part of the key,
+// so a long article (a big definitions clause, a schedule) needs splitting.
+// Text with characters that are escaped in keys is the worst case.
+func TestRoundTrip_veryLongArticle(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "graph"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	in := sampleAct()
+	in.Expression.Articles[0].Text = strings.Repeat("Довга \"стаття\"\n\\ закону. ", 20000)
+	if err := s.AddAct(in); err != nil {
+		t.Fatalf("AddAct: %v", err)
+	}
+	got, err := s.GetAct(in.ResourceURI())
+	if err != nil {
+		t.Fatalf("GetAct: %v", err)
+	}
+	assertActEqual(t, in, got)
+}
+
+func TestSplitText(t *testing.T) {
+	if got := splitText("abc", 3); len(got) != 1 || got[0] != "abc" {
+		t.Errorf("short text split: %q", got)
+	}
+	got := splitText("aїїїb", 4) // ї is 2 bytes: never cut inside it
+	if strings.Join(got, "") != "aїїїb" || len(got) != 3 {
+		t.Errorf("splitText = %q", got)
+	}
+	for _, p := range got {
+		if !utf8.ValidString(p) {
+			t.Errorf("part %q is not valid UTF-8", p)
+		}
+	}
+}
+
+// Importing an act again replaces it: no old article, text part or older
+// expression may survive.
+func TestAddAct_replaces(t *testing.T) {
+	st, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(day int, texts ...string) {
+		t.Helper()
+		a := &schema.Act{Country: "ua", TypeSlug: "zakon", Year: 2020, Number: "1", Expression: &schema.Expression{
+			Title: "Act", LangTag: "uk", VersionDate: time.Date(2020, 1, day, 0, 0, 0, 0, time.UTC),
+		}}
+		for i, s := range texts {
+			a.Expression.Articles = append(a.Expression.Articles, schema.Article{Number: strconv.Itoa(i + 1), Text: s})
+		}
+		if err := st.AddAct(a); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.GetAct(a.ResourceURI())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Expression.VersionDate.Equal(a.Expression.VersionDate) || len(got.Expression.Articles) != len(texts) {
+			t.Fatalf("as of %v, %d articles; want day %d, %d", got.Expression.VersionDate, len(got.Expression.Articles), day, len(texts))
+		}
+		for i, s := range texts {
+			if got.Expression.Articles[i].Text != s {
+				t.Errorf("article %d: %d bytes, want %d", i+1, len(got.Expression.Articles[i].Text), len(s))
+			}
+		}
+	}
+	put(1, strings.Repeat("a", 80000), "second")
+	put(1, strings.Repeat("b", 70000))
+	put(1, "short")
+	put(1, strings.Repeat("c", 70000))
+	put(2, "amended")
 }

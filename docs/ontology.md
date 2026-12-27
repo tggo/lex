@@ -87,6 +87,18 @@ slug (see country README; for UA: `zakon`, `kodeks`, `postanova-kmu`,
   lex:text "..." .            # plain text of the article; goes into FTS5
 ```
 
+An article text over 30 000 bytes does not fit in one literal (Badger limits keys
+to 65 000 bytes, see ADR-0030). It is stored **instead of** `lex:text` as ordered
+parts, each prefixed with a six-digit index; readers sort and join them:
+```turtle
+<expr/art_41> lex:textPart "000000:first part…", "000001:second part…" .
+```
+Scrapers do not deal with this: `internal/store` splits and joins.
+
+`lex:number` is unique within an expression, because it is part of the article
+URI. When a number repeats (annexes and supplementary provisions start again
+from 1), later ones become `1 (2)`, `1 (3)`, … in document order.
+
 ### Relationships (graph edges — queried via SPARQL)
 ```turtle
 <expr-A> eli:amends      <res-B> .   # and/or eli:amended_by
@@ -99,7 +111,7 @@ slug (see country README; for UA: `zakon`, `kodeks`, `postanova-kmu`,
 
 1. Every `eli:LegalExpression` MUST have `eli:version_date` and an in-force
    status. No version date → the scraper drops the record, never guesses.
-2. Article text for FTS lives in `lex:text` on `lex:Article`; act title in
+2. Article text for FTS lives in `lex:text` (or `lex:textPart`) on `lex:Article`; act title in
    `dct:title` on the expression.
 3. All literals carry a language tag where natural language (`@uk`).
 4. URIs are deterministic from source ids — re-running a scraper is idempotent.

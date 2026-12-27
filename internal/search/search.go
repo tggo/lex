@@ -55,6 +55,10 @@ func OpenMemory() (*Index, error) { return open(":memory:", "") }
 func OpenMemoryLang(lang string) (*Index, error) { return open(":memory:", lang) }
 
 func open(dsn, lang string) (*Index, error) {
+	if dsn != ":memory:" {
+		// Wait for a concurrent reader instead of failing with "database is locked".
+		dsn += "?_pragma=busy_timeout(30000)"
+	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("search: open %q: %w", dsn, err)
@@ -102,6 +106,7 @@ func (i *Index) AddAct(a *schema.Act) error {
 	if a == nil || a.Expression == nil {
 		return fmt.Errorf("search: nil act or expression")
 	}
+	a.Expression.UniqueArticleNumbers()
 	actURI := a.ResourceURI()
 	exprURI := a.ExpressionURI()
 	tx, err := i.db.Begin()

@@ -59,7 +59,9 @@ const (
 	PredRetrievedAt = NSlex + "retrievedAt"
 	PredHasArticle  = NSlex + "hasArticle"
 	PredArticleText = NSlex + "text"
-	PredArticleNum  = NSlex + "number"
+	// PredArticleTextPart holds one ordered part of a text too long for one literal.
+	PredArticleTextPart = NSlex + "textPart"
+	PredArticleNum      = NSlex + "number"
 
 	PredPrefLabel = NSskos + "prefLabel"
 )

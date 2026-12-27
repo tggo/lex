@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	rdf "github.com/tggo/goRDFlib"
 	"github.com/tggo/goRDFlib/sparql"
@@ -59,7 +61,7 @@ func (s *Store) Close() error {
 }
 
 // Len reports the number of triples held.
-func (s *Store) Len() int { return s.g.Len() }
+func (s *Store) Len() (int, error) { return s.g.Len(context.Background()) }
 
 // term constructors ---------------------------------------------------------
 
@@ -77,7 +79,30 @@ func typeDocURI(a *schema.Act) string {
 	return schema.NSid + url.PathEscape(string(a.Country)) + "/type/" + url.PathEscape(a.TypeSlug)
 }
 
-// AddAct writes an act and its current expression as triples.
+// maxTextPart bounds one stored text literal, in bytes. Badger keys (which embed
+// the literal) are limited to 65000 bytes; escaping can double the text and the
+// URIs take the rest.
+const maxTextPart = 30000
+
+// splitText cuts s into parts of at most max bytes without breaking a UTF-8
+// character. Text that fits is returned as the only part.
+func splitText(s string, max int) []string {
+	var parts []string
+	for len(s) > max {
+		cut := max
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		parts = append(parts, s[:cut])
+		s = s[cut:]
+	}
+	return append(parts, s)
+}
+
+// AddAct writes an act and its current expression as triples, in one batch. A
+// storage failure is returned, never dropped.
+// Everything stored for the act before is replaced, so importing into an existing
+// dataset never mixes old and new text.
 func (s *Store) AddAct(a *schema.Act) error {
 	if a == nil || a.Expression == nil {
 		return fmt.Errorf("store: nil act or expression")
@@ -86,59 +111,73 @@ func (s *Store) AddAct(a *schema.Act) error {
 	if e.VersionDate.IsZero() {
 		return fmt.Errorf("store: expression missing version_date (ontology invariant)")
 	}
+	e.UniqueArticleNumbers()
 	res, expr := a.ResourceURI(), a.ExpressionURI()
-	g := s.g
+	if err := s.removeAct(res); err != nil {
+		return fmt.Errorf("store: replace %s: %w", res, err)
+	}
+
+	var quads []rdf.Quad // Graph left nil: the default graph
+	add := func(subj rdf.Subject, pred rdf.URIRef, obj rdf.Term) {
+		quads = append(quads, rdf.Quad{Triple: rdf.Triple{Subject: subj, Predicate: pred, Object: obj}})
+	}
 
 	// Resource (work).
-	g.Add(uri(res), uri(rdfType), uri(schema.ClassLegalResource))
-	g.Add(uri(res), uri(schema.PredTypeDocument), uri(typeDocURI(a)))
+	add(uri(res), uri(rdfType), uri(schema.ClassLegalResource))
+	add(uri(res), uri(schema.PredTypeDocument), uri(typeDocURI(a)))
 	idLocal := a.IDLocal
 	if idLocal == "" {
 		idLocal = a.Number
 	}
-	g.Add(uri(res), uri(schema.PredIdLocal), plainLit(idLocal))
-	g.Add(uri(res), uri(schema.PredIsRealizedBy), uri(expr))
+	add(uri(res), uri(schema.PredIdLocal), plainLit(idLocal))
+	add(uri(res), uri(schema.PredIsRealizedBy), uri(expr))
 
 	// Expression (current consolidated version).
-	g.Add(uri(expr), uri(rdfType), uri(schema.ClassLegalExpression))
-	g.Add(uri(expr), uri(schema.PredRealizes), uri(res))
-	g.Add(uri(expr), uri(schema.PredTitle), langLit(e.Title, e.LangTag))
+	add(uri(expr), uri(rdfType), uri(schema.ClassLegalExpression))
+	add(uri(expr), uri(schema.PredRealizes), uri(res))
+	add(uri(expr), uri(schema.PredTitle), langLit(e.Title, e.LangTag))
 	if e.LangAlpha3 != "" {
-		g.Add(uri(expr), uri(schema.PredLanguage), uri(schema.LanguageURI(e.LangAlpha3)))
+		add(uri(expr), uri(schema.PredLanguage), uri(schema.LanguageURI(e.LangAlpha3)))
 	}
-	g.Add(uri(expr), uri(schema.PredVersionDate), dateLit(e.VersionDate))
+	add(uri(expr), uri(schema.PredVersionDate), dateLit(e.VersionDate))
 	if !e.FirstInForceDate.IsZero() {
-		g.Add(uri(expr), uri(schema.PredFirstDateEntryInForce), dateLit(e.FirstInForceDate))
+		add(uri(expr), uri(schema.PredFirstDateEntryInForce), dateLit(e.FirstInForceDate))
 	}
 	if u := e.Status.InForceURI(); u != "" {
-		g.Add(uri(expr), uri(schema.PredInForce), uri(u))
+		add(uri(expr), uri(schema.PredInForce), uri(u))
 	}
 	if e.Status == schema.StatusRepealed && !e.NoLongerInForce.IsZero() {
-		g.Add(uri(expr), uri(schema.PredDateNoLongerInForce), dateLit(e.NoLongerInForce))
+		add(uri(expr), uri(schema.PredDateNoLongerInForce), dateLit(e.NoLongerInForce))
 	}
 	if e.SourceURL != "" {
-		g.Add(uri(expr), uri(schema.PredSourceURL), uri(e.SourceURL))
+		add(uri(expr), uri(schema.PredSourceURL), uri(e.SourceURL))
 	}
 	if !e.RetrievedAt.IsZero() {
-		g.Add(uri(expr), uri(schema.PredRetrievedAt), dtLit(e.RetrievedAt))
+		add(uri(expr), uri(schema.PredRetrievedAt), dtLit(e.RetrievedAt))
 	}
 
 	// Articles.
 	for _, art := range e.Articles {
 		au := schema.ArticleURI(expr, art.Number)
-		g.Add(uri(expr), uri(schema.PredHasArticle), uri(au))
-		g.Add(uri(au), uri(rdfType), uri(schema.ClassArticle))
-		g.Add(uri(au), uri(schema.PredArticleNum), plainLit(art.Number))
+		add(uri(expr), uri(schema.PredHasArticle), uri(au))
+		add(uri(au), uri(rdfType), uri(schema.ClassArticle))
+		add(uri(au), uri(schema.PredArticleNum), plainLit(art.Number))
 		if art.Label != "" {
-			g.Add(uri(au), uri(schema.PredPrefLabel), langLit(art.Label, e.LangTag))
+			add(uri(au), uri(schema.PredPrefLabel), langLit(art.Label, e.LangTag))
 		}
-		g.Add(uri(au), uri(schema.PredArticleText), langLit(art.Text, e.LangTag))
+		if parts := splitText(art.Text, maxTextPart); len(parts) == 1 {
+			add(uri(au), uri(schema.PredArticleText), langLit(art.Text, e.LangTag))
+		} else {
+			for i, part := range parts {
+				add(uri(au), uri(schema.PredArticleTextPart), langLit(fmt.Sprintf("%06d:%s", i, part), e.LangTag))
+			}
+		}
 	}
 
 	// Relationships.
 	addRel := func(pred string, targets []string) {
 		for _, t := range targets {
-			g.Add(uri(expr), uri(pred), uri(t))
+			add(uri(expr), uri(pred), uri(t))
 		}
 	}
 	addRel(schema.PredAmends, e.Amends)
@@ -155,18 +194,61 @@ func (s *Store) AddAct(a *schema.Act) error {
 		if rexpr == expr {
 			continue // never shadow the current expression node
 		}
-		g.Add(uri(res), uri(schema.PredIsRealizedBy), uri(rexpr))
-		g.Add(uri(rexpr), uri(rdfType), uri(schema.ClassLegalExpression))
-		g.Add(uri(rexpr), uri(schema.PredRealizes), uri(res))
-		g.Add(uri(rexpr), uri(schema.PredVersionDate), dateLit(rv.VersionDate))
+		add(uri(res), uri(schema.PredIsRealizedBy), uri(rexpr))
+		add(uri(rexpr), uri(rdfType), uri(schema.ClassLegalExpression))
+		add(uri(rexpr), uri(schema.PredRealizes), uri(res))
+		add(uri(rexpr), uri(schema.PredVersionDate), dateLit(rv.VersionDate))
 		if in := rv.Status.InForceURI(); in != "" {
-			g.Add(uri(rexpr), uri(schema.PredInForce), uri(in))
+			add(uri(rexpr), uri(schema.PredInForce), uri(in))
 		}
 		for _, t := range rv.AmendedBy {
-			g.Add(uri(rexpr), uri(schema.PredAmendedBy), uri(t))
+			add(uri(rexpr), uri(schema.PredAmendedBy), uri(t))
 		}
 		for _, t := range rv.RepealedBy {
-			g.Add(uri(rexpr), uri(schema.PredRepealedBy), uri(t))
+			add(uri(rexpr), uri(schema.PredRepealedBy), uri(t))
+		}
+	}
+	if err := s.g.Store().AddN(context.Background(), quads); err != nil {
+		return fmt.Errorf("store: write %s: %w", res, err)
+	}
+	return nil
+}
+
+// removeAct deletes the act's own triples: the work, its expressions and their
+// articles. Links from other acts stay.
+func (s *Store) removeAct(res string) error {
+	ctx := context.Background()
+	objects := func(subj, pred string) ([]rdf.URIRef, error) {
+		p := uri(pred)
+		var out []rdf.URIRef
+		for o, err := range s.g.Objects(ctx, uri(subj), &p) {
+			if err != nil {
+				return nil, err
+			}
+			if u, ok := o.(rdf.URIRef); ok {
+				out = append(out, u)
+			}
+		}
+		return out, nil
+	}
+	exprs, err := objects(res, schema.PredIsRealizedBy)
+	if err != nil {
+		return err
+	}
+	if len(exprs) == 0 {
+		return nil // not stored yet
+	}
+	subjects := []rdf.URIRef{uri(res)}
+	for _, e := range exprs {
+		arts, err := objects(e.Value(), schema.PredHasArticle)
+		if err != nil {
+			return err
+		}
+		subjects = append(append(subjects, e), arts...)
+	}
+	for _, subj := range subjects {
+		if err := s.g.Remove(ctx, subj, nil, nil); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -291,25 +373,61 @@ func (s *Store) GetAct(resURI string) (*schema.Act, error) {
 }
 
 func (s *Store) articles(exprURI string) ([]schema.Article, error) {
-	q := prefixes + fmt.Sprintf(`SELECT ?num ?label ?text WHERE {
+	q := prefixes + fmt.Sprintf(`SELECT ?a ?num ?label ?text WHERE {
   <%s> lex:hasArticle ?a .
-  ?a lex:number ?num ; lex:text ?text .
+  ?a lex:number ?num .
+  OPTIONAL { ?a lex:text ?text }
   OPTIONAL { ?a skos:prefLabel ?label }
 }`, exprURI)
 	res, err := sparql.Query(s.g, q)
 	if err != nil {
 		return nil, fmt.Errorf("store: articles query: %w", err)
 	}
+	long, err := s.longTexts(exprURI)
+	if err != nil {
+		return nil, err
+	}
 	arts := make([]schema.Article, 0, len(res.Bindings))
 	for _, row := range res.Bindings {
+		body := text(row["text"])
+		if body == "" {
+			body = long[text(row["a"])]
+		}
 		arts = append(arts, schema.Article{
 			Number: text(row["num"]),
 			Label:  text(row["label"]),
-			Text:   text(row["text"]),
+			Text:   body,
 		})
 	}
 	sort.Slice(arts, func(i, j int) bool { return numLess(arts[i].Number, arts[j].Number) })
 	return arts, nil
+}
+
+// longTexts reassembles the texts stored as lex:textPart, keyed by article URI.
+func (s *Store) longTexts(exprURI string) (map[string]string, error) {
+	res, err := sparql.Query(s.g, prefixes+fmt.Sprintf(`SELECT ?a ?part WHERE {
+  <%s> lex:hasArticle ?a .
+  ?a lex:textPart ?part .
+}`, exprURI))
+	if err != nil {
+		return nil, fmt.Errorf("store: long texts query: %w", err)
+	}
+	parts := map[string][]string{}
+	for _, row := range res.Bindings {
+		a := text(row["a"])
+		parts[a] = append(parts[a], text(row["part"]))
+	}
+	out := make(map[string]string, len(parts))
+	for a, ps := range parts {
+		sort.Strings(ps) // the zero-padded "NNNNNN:" prefix gives the order
+		var b strings.Builder
+		for _, p := range ps {
+			_, body, _ := strings.Cut(p, ":")
+			b.WriteString(body)
+		}
+		out[a] = b.String()
+	}
+	return out, nil
 }
 
 // revisions returns the act's expressions other than the current one
@@ -365,7 +483,10 @@ func (s *Store) relTargets(exprURI, pred string) []string {
 // golden tests.
 func (s *Store) DumpSorted(w io.Writer) error {
 	var lines []string
-	for tr := range s.g.Triples(nil, nil, nil) {
+	for tr, err := range s.g.Triples(context.Background(), nil, nil, nil) {
+		if err != nil {
+			return fmt.Errorf("store: dump: %w", err)
+		}
 		lines = append(lines, fmt.Sprintf("%s %s %s .", tr.Subject.N3(), tr.Predicate.N3(), tr.Object.N3()))
 	}
 	sort.Strings(lines)

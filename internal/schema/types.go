@@ -149,6 +149,33 @@ func ArticleURI(expressionURI, number string) string {
 	return expressionURI + "/art_" + segment(number)
 }
 
+// UniqueArticleNumbers renames repeated article numbers to "1 (2)", "1 (3)", … in
+// document order. Numbers restart in annexes, schedules and supplementary
+// provisions, and two articles with one number would share a URI and merge.
+func (e *Expression) UniqueArticleNumbers() {
+	used := make(map[string]bool, len(e.Articles))
+	for _, a := range e.Articles {
+		used[a.Number] = true
+	}
+	seen := make(map[string]bool, len(e.Articles))
+	next := map[string]int{}
+	for i := range e.Articles {
+		base := e.Articles[i].Number
+		if !seen[base] {
+			seen[base] = true
+			continue
+		}
+		n := max(next[base], 2)
+		for used[fmt.Sprintf("%s (%d)", base, n)] {
+			n++
+		}
+		next[base] = n + 1
+		num := fmt.Sprintf("%s (%d)", base, n)
+		used[num], seen[num] = true, true
+		e.Articles[i].Number = num
+	}
+}
+
 func itoa(i int) string {
 	// small, allocation-light int->string for non-negative years
 	if i == 0 {
