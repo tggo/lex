@@ -101,9 +101,9 @@ func TypeSlug(titleShort, title string) string {
 	}
 }
 
-// parseDate parses an xsd:date (YYYY-MM-DD, UTC). Empty input yields the zero
+// ParseDate parses an xsd:date (YYYY-MM-DD, UTC). Empty input yields the zero
 // time; unparseable input also yields the zero time.
-func parseDate(s string) time.Time {
+func ParseDate(s string) time.Time {
 	if s == "" {
 		return time.Time{}
 	}
@@ -157,8 +157,8 @@ func toAct(b binding, retrievedAt time.Time) (*schema.Act, bool) {
 		return nil, false
 	}
 
-	entry := parseDate(b.val("dateEntryInForce"))
-	noLonger := parseDate(b.val("dateNoLongerInForce"))
+	entry := ParseDate(b.val("dateEntryInForce"))
+	noLonger := ParseDate(b.val("dateNoLongerInForce"))
 	vdate := versionDate(entry, noLonger)
 	if vdate.IsZero() {
 		return nil, false // MANDATORY version_date unavailable → drop, never guess

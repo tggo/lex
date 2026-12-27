@@ -141,8 +141,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	n := 0
 	for _, a := range acts {
 		if cfg.WithArticles {
-			if arts := c.fetchArticles(ctx, a.Number); arts != nil {
+			if arts, asOf := c.fetchArticles(ctx, a.Number); arts != nil {
 				a.Expression.Articles = arts
+				// The text is a dated consolidation, so that date is its as-of
+				// date, not the day the act first entered into force.
+				if t := fedlex.ParseDate(asOf); !t.IsZero() && a.Expression.Status != schema.StatusRepealed {
+					a.Expression.VersionDate = t
+				}
 			}
 		}
 		if err := st.AddAct(a); err != nil {
@@ -183,47 +188,49 @@ func (c *client) buildQuery() string {
 }
 
 // fetchArticles resolves the German full-text XML for one SR notation and
-// returns its parsed articles, or nil if anything goes wrong. Failures are
+// returns its parsed articles with the date the consolidation became applicable
+// (YYYY-MM-DD), or nil if anything goes wrong. Failures are
 // logged and swallowed: a missing/unparseable full text must never abort an
 // otherwise-healthy metadata import (mirrors the ie importer's skip-and-log).
-func (c *client) fetchArticles(ctx context.Context, sr string) []schema.Article {
-	fileURL, err := c.resolveTextURL(ctx, sr)
+func (c *client) fetchArticles(ctx context.Context, sr string) ([]schema.Article, string) {
+	fileURL, asOf, err := c.resolveTextURL(ctx, sr)
 	if err != nil {
 		log.Printf("ch import: skipping articles for SR %s: resolve: %v", sr, err)
-		return nil
+		return nil, ""
 	}
 	if fileURL == "" {
 		log.Printf("ch import: no full-text XML for SR %s", sr)
-		return nil
+		return nil, ""
 	}
 	body, err := c.fetchGET(ctx, fileURL)
 	if err != nil {
 		log.Printf("ch import: skipping articles for SR %s: fetch: %v", sr, err)
-		return nil
+		return nil, ""
 	}
 	arts, err := fedlex.ParseArticles(body)
 	if err != nil {
 		log.Printf("ch import: skipping articles for SR %s: parse: %v", sr, err)
-		return nil
+		return nil, ""
 	}
-	return arts
+	return arts, asOf
 }
 
-// resolveTextURL runs textQuery for the SR notation and returns the file URL of
-// the most recent applicable German XML manifestation, or "" if none exists.
-func (c *client) resolveTextURL(ctx context.Context, sr string) (string, error) {
+// resolveTextURL runs textQuery for the SR notation and returns the file URL
+// and applicability date of the most recent applicable German XML manifestation,
+// or "" if none exists.
+func (c *client) resolveTextURL(ctx context.Context, sr string) (fileURL, asOf string, err error) {
 	body, err := c.fetch(ctx, fmt.Sprintf(textQuery, sr))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	bindings, err := fedlex.ParseResults(body)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if len(bindings) == 0 {
-		return "", nil
+		return "", "", nil
 	}
-	return strings.TrimSpace(bindings[0].Val("file")), nil
+	return strings.TrimSpace(bindings[0].Val("file")), strings.TrimSpace(bindings[0].Val("dateApp")), nil
 }
 
 // fetch POSTs a SPARQL query to the endpoint, throttled and retried on

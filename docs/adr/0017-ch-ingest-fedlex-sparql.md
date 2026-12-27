@@ -115,7 +115,10 @@ JSON), not scraped pages. The CH importer:
   level, so we use `jolux:dateNoLongerInForce` when repealed (text frozen at
   repeal) and otherwise `jolux:dateEntryInForce` (when the consolidated text took
   effect). A record with neither has no usable version date and is **dropped**
-  (the ontology forbids guessing).
+  (the ontology forbids guessing). *Amended 2026-12-27:* when article text is
+  imported, the as-of date is the `jolux:dateApplicability` of the consolidation
+  that text came from; the entry-into-force date labelled current text with the
+  date of the original act (e.g. 1912 for the Civil Code).
 - **Language**: Swiss federal law is equally authentic in **German, French, and
   Italian**. v1 stores the **German** expression (`LangTag "de"`,
   `LangAlpha3 "DEU"`, `eli:language` = DEU authority URI). French (`fr`/`FRA`)

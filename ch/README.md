@@ -90,7 +90,8 @@ parsed article-level text).
   the Badger store; tested end-to-end via `httptest` serving the fixture.
 - `scripts/import/` — thin CLI shim.
 
-`version_date` (the MANDATORY as-of date) comes from each work's
+`version_date` (the MANDATORY as-of date) is the `dateApplicability` of the
+consolidation the article text came from. Without article text it is the work's
 `jolux:dateNoLongerInForce` when repealed (text frozen at repeal), else
 `jolux:dateEntryInForce`; status from the presence of `dateNoLongerInForce`.
 

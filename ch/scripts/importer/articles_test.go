@@ -87,6 +87,10 @@ func TestRun_withArticles(t *testing.T) {
 	if a.Expression.Articles[0].Text == "" {
 		t.Error("article[0].Text is empty")
 	}
+	// The text is the consolidation applicable since 2026-01-01, not the 1912 original.
+	if got := a.Expression.VersionDate.Format("2006-01-02"); got != "2026-01-01" {
+		t.Errorf("VersionDate = %s, want the date of the consolidation the text came from", got)
+	}
 }
 
 // TestRun_withArticles_resolveFailsNonFatal proves a failed text resolution
@@ -155,16 +159,16 @@ func TestRun_withArticles_noFileNonFatal(t *testing.T) {
 func TestResolveTextURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/sparql-results+json")
-		_, _ = w.Write([]byte(`{"head":{"vars":["file"]},"results":{"bindings":[{"file":{"type":"uri","value":"https://x/y.xml"}}]}}`))
+		_, _ = w.Write([]byte(`{"head":{"vars":["file","dateApp"]},"results":{"bindings":[{"file":{"type":"uri","value":"https://x/y.xml"},"dateApp":{"type":"literal","value":"2026-01-01"}}]}}`))
 	}))
 	defer srv.Close()
 	c := &client{cfg: Config{Endpoint: srv.URL, UA: "x", Client: srv.Client()}, limiter: newLimiter(0)}
-	got, err := c.resolveTextURL(context.Background(), "210")
+	got, asOf, err := c.resolveTextURL(context.Background(), "210")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "https://x/y.xml" {
-		t.Errorf("got %q", got)
+	if got != "https://x/y.xml" || asOf != "2026-01-01" {
+		t.Errorf("got %q as of %q", got, asOf)
 	}
 }
 
