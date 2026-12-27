@@ -13,9 +13,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -26,12 +29,11 @@ import (
 
 // Defaults for the live OLRC USLM bulk channel.
 const (
-	// DefaultBase is the release-point directory holding per-title zips. The
-	// release point ("119/4" etc.) is part of the base so callers point at a
-	// concrete published snapshot.
-	DefaultBase    = "https://uscode.house.gov/download/releasepoints/us/pl/119/4"
-	DefaultRelease = "119-4"
-	DefaultUA      = "lex/0.1 (+https://github.com/tggo/lex)"
+	// DefaultBase holds the release points, laid out as <congress>/<law>/.
+	DefaultBase = "https://uscode.house.gov/download/releasepoints/us/pl"
+	// DefaultCurrentURL is a page whose banner names the current release point.
+	DefaultCurrentURL = "https://uscode.house.gov/browse.html"
+	DefaultUA         = "lex/0.1 (+https://github.com/tggo/lex)"
 	// DefaultRatePerSec throttles requests to be a polite client.
 	DefaultRatePerSec = 2.0
 	maxRetries        = 4
@@ -44,8 +46,9 @@ const (
 
 // Config controls an import run.
 type Config struct {
-	BaseURL    string       // release-point dir, e.g. https://uscode.house.gov/download/releasepoints/us/pl/119/4
-	Release    string       // release tag used in the filename, e.g. "119-4"
+	BaseURL    string       // release points root (DefaultBase)
+	CurrentURL string       // page announcing the current release (DefaultCurrentURL)
+	Release    string       // release tag, e.g. "119-4" or "119-162not155"; empty = discover the current one
 	OutDir     string       // Badger store directory
 	IndexPath  string       // FTS index file; if empty, no index is built
 	Lang       string       // search language for stemming (e.g. "en")
@@ -74,14 +77,21 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()
 	}
-	if cfg.Release == "" {
-		cfg.Release = DefaultRelease
-	}
 	if len(cfg.Titles) == 0 {
 		cfg.Titles = allTitles()
 	}
 
 	c := &client{cfg: cfg, limiter: newLimiter(cfg.RatePerSec)}
+	if c.cfg.Release == "" {
+		page, err := c.fetch(ctx, cfg.CurrentURL)
+		if err != nil {
+			return 0, fmt.Errorf("find current release: %w", err)
+		}
+		if c.cfg.Release, err = parseCurrentRelease(string(page)); err != nil {
+			return 0, err
+		}
+		log.Printf("us import: current release point is %s", c.cfg.Release)
+	}
 
 	st, err := store.Open(cfg.OutDir)
 	if err != nil {
@@ -101,12 +111,49 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 
 	total := 0
 	for _, n := range cfg.Titles {
-		if err := c.importTitle(ctx, st, n); err != nil {
+		err := c.importTitle(ctx, st, n)
+		if errors.Is(err, errNotFound) && len(cfg.Titles) > 1 {
+			log.Printf("us import: skipping title %d: not published (reserved title)", n)
+			continue
+		}
+		if err != nil {
 			return total, fmt.Errorf("import title %d: %w", n, err)
 		}
 		total++
 	}
+	if total == 0 {
+		return 0, fmt.Errorf("no titles found for release %q", c.cfg.Release)
+	}
 	return total, nil
+}
+
+// errNotFound marks a 404: a title that the release point does not contain.
+var errNotFound = errors.New("not found")
+
+var (
+	reCurrent = regexp.MustCompile(`current through Public Law (\d+)-(\d+)[^.<]*`)
+	reExcept  = regexp.MustCompile(`except (?:for )?(.*)`)
+	reLaw     = regexp.MustCompile(`\d+-(\d+)`)
+)
+
+// parseCurrentRelease reads the OLRC banner ("current through Public Law
+// 119-162 (…), except for Public Law 119-155") and returns the release tag used
+// in its URLs ("119-162not155"). A form it does not know is an error, not a guess.
+func parseCurrentRelease(page string) (string, error) {
+	m := reCurrent.FindStringSubmatch(page)
+	if m == nil {
+		return "", fmt.Errorf("current release not found on the OLRC page; pass -release")
+	}
+	tag := m[1] + "-" + m[2]
+	ex := reExcept.FindStringSubmatch(m[0])
+	if ex == nil {
+		return tag, nil
+	}
+	laws := reLaw.FindAllStringSubmatch(ex[1], -1)
+	if len(laws) != 1 {
+		return "", fmt.Errorf("cannot derive the release tag from %q; pass -release", m[0])
+	}
+	return tag + "not" + laws[0][1], nil
 }
 
 // client bundles the run config with a rate limiter and optional FTS index.
@@ -119,7 +166,8 @@ type client struct {
 // titleZipURL builds the per-title release-point zip URL, e.g.
 // .../119/4/xml_usc01@119-4.zip.
 func (c *client) titleZipURL(n int) string {
-	return fmt.Sprintf("%s/xml_usc%02d@%s.zip", c.cfg.BaseURL, n, c.cfg.Release)
+	dir := strings.Replace(c.cfg.Release, "-", "/", 1) // 119-4 -> 119/4
+	return fmt.Sprintf("%s/%s/xml_usc%02d@%s.zip", c.cfg.BaseURL, dir, n, c.cfg.Release)
 }
 
 // importTitle fetches one title's zip, extracts the USLM XML, maps and stores.
@@ -195,8 +243,15 @@ func (c *client) fetch(ctx context.Context, url string) ([]byte, error) {
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil
@@ -205,6 +260,8 @@ func (c *client) fetch(ctx context.Context, url string) ([]byte, error) {
 			if !sleepBackoff(ctx, attempt) {
 				return nil, lastErr
 			}
+		case resp.StatusCode == http.StatusNotFound:
+			return nil, fmt.Errorf("fetch %s: status 404: %w", url, errNotFound)
 		default:
 			return nil, fmt.Errorf("fetch %s: status %d", url, resp.StatusCode)
 		}

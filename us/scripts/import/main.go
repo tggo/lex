@@ -21,8 +21,9 @@ func main() {
 	cfg := importer.Config{}
 	var titles string
 	root := flag.String("out", "us/data", "dataset root directory (holds graph/ and index.fts)")
-	flag.StringVar(&cfg.BaseURL, "base", importer.DefaultBase, "OLRC release-point directory URL")
-	flag.StringVar(&cfg.Release, "release", importer.DefaultRelease, "release tag in zip filenames, e.g. 119-4")
+	flag.StringVar(&cfg.BaseURL, "base", importer.DefaultBase, "OLRC release points root URL")
+	flag.StringVar(&cfg.CurrentURL, "current", importer.DefaultCurrentURL, "page announcing the current release point")
+	flag.StringVar(&cfg.Release, "release", "", "release tag, e.g. 119-4 (empty = current release)")
 	flag.StringVar(&cfg.UA, "ua", importer.DefaultUA, "HTTP User-Agent")
 	flag.StringVar(&titles, "titles", "", "comma-separated USC title numbers (empty = all 1..54)")
 	flag.Float64Var(&cfg.RatePerSec, "rps", importer.DefaultRatePerSec, "request rate limit per second")

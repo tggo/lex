@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,8 +79,8 @@ func TestToAct_identityAndStatus(t *testing.T) {
 	if act.IDLocal != "usc/title-1" {
 		t.Errorf("idLocal = %q, want usc/title-1", act.IDLocal)
 	}
-	if act.Year != 2024 {
-		t.Errorf("year = %d, want 2024", act.Year)
+	if act.Year != 2026 {
+		t.Errorf("year = %d, want 2026", act.Year)
 	}
 	// One operative section remains → title in force.
 	if act.Expression.Status != schema.StatusInForce {
@@ -88,9 +89,9 @@ func TestToAct_identityAndStatus(t *testing.T) {
 	if act.Expression.SourceURL != sampleSourceURL {
 		t.Errorf("sourceURL = %q", act.Expression.SourceURL)
 	}
-	// dcterms:modified 2024-01-08 is the as-of date.
-	if !act.Expression.VersionDate.Equal(time.Date(2024, 1, 8, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("versionDate = %v, want 2024-01-08", act.Expression.VersionDate)
+	// dcterms:created 2026-09-09 is the as-of date.
+	if !act.Expression.VersionDate.Equal(time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("versionDate = %v, want 2026-09-09", act.Expression.VersionDate)
 	}
 }
 
@@ -100,7 +101,7 @@ func TestToAct_articles(t *testing.T) {
 	if len(arts) != 3 {
 		t.Fatalf("got %d articles, want 3", len(arts))
 	}
-	if arts[0].Number != "1" || arts[1].Number != "2" || arts[2].Number != "5" {
+	if arts[0].Number != "1" || arts[1].Number != "2" || arts[2].Number != "7" {
 		t.Errorf("article numbers = %q,%q,%q", arts[0].Number, arts[1].Number, arts[2].Number)
 	}
 	if arts[0].Label != "§ 1. Words denoting number, gender, and so forth" {
@@ -199,13 +200,43 @@ func TestVersionDate_fallbacks(t *testing.T) {
 	}
 }
 
-func TestFlatten(t *testing.T) {
-	in := "<p>Hello &amp; <ref>world</ref></p>\n  <p>again</p>"
-	if got := flatten(in); got != "Hello & world again" {
-		t.Errorf("flatten = %q", got)
+// Real Title 5 excerpt: sections inside a subchapter, a section number enacted
+// twice, nested subsections/paragraphs, a section quoted in a note, a repealed
+// section.
+func TestParseDocument_realStructure(t *testing.T) {
+	d, err := ParseDocument(readFixture(t, "usc05.sample.xml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := flatten(""); got != "" {
-		t.Errorf("flatten empty = %q", got)
+	arts := Articles(&d.Main.Title)
+	var nums []string
+	for _, a := range arts {
+		nums = append(nums, a.Number)
+	}
+	if len(arts) != 3 || nums[0] != "5757" || nums[1] != "5757 (2)" {
+		t.Fatalf("numbers = %q, want 5757, 5757 (2) and the repealed section", nums)
+	}
+	if st := d.Main.Title.Sections[2].Status; st != "repealed" {
+		t.Errorf("status = %q, want repealed", st)
+	}
+	for _, want := range []string{"(a)", "(1)"} {
+		if !strings.Contains(arts[0].Text, want) {
+			t.Errorf("text lost subdivision %s: %.200q", want, arts[0].Text)
+		}
+	}
+	if strings.Contains(arts[0].Text, "Pub. L.") {
+		t.Errorf("source credit leaked into the text: %q", arts[0].Text)
+	}
+}
+
+func TestParseSections_inlineSpacing(t *testing.T) {
+	secs, err := parseSections([]byte(`<title><section><num value="1">§ 1.</num><heading>H</heading>` +
+		`<content><p>See <ref>section 2</ref>, now.</p><p>Next &amp; last</p></content></section></title>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "See section 2, now. Next & last"; secs[0].Text != want {
+		t.Errorf("text = %q, want %q", secs[0].Text, want)
 	}
 }
 
@@ -213,7 +244,7 @@ func TestParseDocument_errors(t *testing.T) {
 	if _, err := ParseDocument([]byte("<not-uslm/>")); err == nil {
 		t.Error("expected error for wrong root element")
 	}
-	if _, err := ParseDocument([]byte("<uslm><meta>")); err == nil {
+	if _, err := ParseDocument([]byte("<uscDoc><meta>")); err == nil {
 		t.Error("expected error for malformed xml")
 	}
 }
@@ -222,5 +253,16 @@ func TestToAct_noTitleNumber(t *testing.T) {
 	d := &Document{}
 	if _, err := ToAct(d, "", fixedTime); err == nil {
 		t.Error("expected error when title number is undeterminable")
+	}
+}
+
+func TestParse_footnoteMarkIsNotText(t *testing.T) {
+	doc, err := ParseDocument([]byte(`<uscDoc><main><title identifier="/us/usc/t5"><num value="5">Title 5</num><section identifier="/us/usc/t5/s1"><num value="1">§ 1.<ref class="footnoteRef" idref="a">1</ref></num><content>under section 5753<ref class="footnoteRef" idref="b">2</ref><note type="footnote">So in original.</note> of <ref href="/x">title 6</ref>.</content></section></title></main></uscDoc>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := doc.Main.Title.Sections[0]
+	if s.Num.Text != "§ 1." || s.Text != "under section 5753 of title 6." {
+		t.Errorf("num %q, text %q", s.Num.Text, s.Text)
 	}
 }

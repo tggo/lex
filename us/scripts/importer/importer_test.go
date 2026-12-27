@@ -54,12 +54,15 @@ func fixtureServer(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/dl/us/pl/119/4/xml_usc01@119-4.zip", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(zb)
 	})
+	mux.HandleFunc("/current", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, "<br>The United States Code Online is current through Public Law 119-4 (March 1, 2025).")
+	})
 	return httptest.NewServer(mux)
 }
 
 func baseCfg(t *testing.T, srv *httptest.Server) Config {
 	return Config{
-		BaseURL:    srv.URL + "/dl/us/pl/119/4",
+		BaseURL:    srv.URL + "/dl/us/pl",
 		Release:    "119-4",
 		OutDir:     filepath.Join(t.TempDir(), "graph"),
 		UA:         "lex-test",
@@ -89,7 +92,7 @@ func TestRun_endToEnd(t *testing.T) {
 	}
 	defer st.Close()
 
-	a, err := st.GetAct(schema.ResourceURI("us", "usc-title", 2024, "title-1"))
+	a, err := st.GetAct(schema.ResourceURI("us", "usc-title", 2026, "title-1"))
 	if err != nil {
 		t.Fatalf("GetAct: %v", err)
 	}
@@ -146,9 +149,9 @@ func TestRun_defaultsClientAndNow(t *testing.T) {
 	cfg := baseCfg(t, srv)
 	cfg.Client = nil
 	cfg.Now = time.Time{}
-	cfg.Release = "" // exercise default release tag
-	cfg.BaseURL = srv.URL + "/dl/us/pl/119/4"
-	// With default release "119-4" the URL still matches the fixture path.
+	cfg.Release = "" // discover it from the announcement page
+	cfg.CurrentURL = srv.URL + "/current"
+	cfg.BaseURL = srv.URL + "/dl/us/pl"
 	if _, err := Run(context.Background(), cfg); err != nil {
 		t.Fatalf("Run with defaults: %v", err)
 	}
@@ -167,9 +170,9 @@ func TestRun_allTitlesDefault(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
 	cfg := baseCfg(t, srv)
-	cfg.Titles = nil // triggers allTitles(); first fetch 404s and errors out
+	cfg.Titles = nil // triggers allTitles(); every fetch 404s, so nothing is imported
 	if _, err := Run(context.Background(), cfg); err == nil {
-		t.Error("expected error from first title")
+		t.Error("expected error when no title exists")
 	}
 	if len(allTitles()) != 54 {
 		t.Errorf("allTitles len = %d, want 54", len(allTitles()))
@@ -177,7 +180,7 @@ func TestRun_allTitlesDefault(t *testing.T) {
 }
 
 func TestTitleZipURL(t *testing.T) {
-	c := &client{cfg: Config{BaseURL: "https://x/119/4", Release: "119-4"}}
+	c := &client{cfg: Config{BaseURL: "https://x", Release: "119-4"}}
 	if got := c.titleZipURL(1); got != "https://x/119/4/xml_usc01@119-4.zip" {
 		t.Errorf("titleZipURL(1) = %q", got)
 	}
@@ -212,7 +215,7 @@ func TestImportTitle_badXML(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := &client{cfg: Config{BaseURL: srv.URL + "/119/4", Release: "119-4", UA: "x", Client: srv.Client(), Now: time.Now()}, limiter: newLimiter(0)}
+	c := &client{cfg: Config{BaseURL: srv.URL, Release: "119-4", UA: "x", Client: srv.Client(), Now: time.Now()}, limiter: newLimiter(0)}
 	st, _ := store.Open(filepath.Join(t.TempDir(), "g"))
 	defer st.Close()
 	if err := c.importTitle(context.Background(), st, 1); err == nil {
@@ -227,10 +230,36 @@ func TestImportTitle_badZip(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	c := &client{cfg: Config{BaseURL: srv.URL + "/119/4", Release: "119-4", UA: "x", Client: srv.Client()}, limiter: newLimiter(0)}
+	c := &client{cfg: Config{BaseURL: srv.URL, Release: "119-4", UA: "x", Client: srv.Client()}, limiter: newLimiter(0)}
 	st, _ := store.Open(filepath.Join(t.TempDir(), "g"))
 	defer st.Close()
 	if err := c.importTitle(context.Background(), st, 1); err == nil {
 		t.Error("expected zip extract error")
+	}
+}
+
+func TestParseCurrentRelease(t *testing.T) {
+	for page, want := range map[string]string{
+		"current through Public Law 119-162 (December 17, 2026), except for Public Law 119-155.<": "119-162not155",
+		"current through Public Law 119-4 (March 1, 2025).":                                       "119-4",
+		// Several exceptions: tag format unknown, must fail rather than guess.
+		"current through Public Law 119-9 (May 1, 2025), except 119-5 and 119-6.": "",
+		"site under maintenance": "",
+	} {
+		got, err := parseCurrentRelease(page)
+		if got != want || (err != nil) != (want == "") {
+			t.Errorf("parseCurrentRelease(%q) = %q, %v; want %q", page, got, err, want)
+		}
+	}
+}
+
+// Title 53 is reserved and has no file; a full run must skip it.
+func TestRun_skipsReservedTitle(t *testing.T) {
+	srv := fixtureServer(t)
+	defer srv.Close()
+	cfg := baseCfg(t, srv)
+	cfg.Titles = []int{1, 53}
+	if n, err := Run(context.Background(), cfg); err != nil || n != 1 {
+		t.Errorf("Run = %d, %v; want 1 title, no error", n, err)
 	}
 }

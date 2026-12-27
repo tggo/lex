@@ -111,3 +111,10 @@ pages. The US importer:
 - No network in tests — a small real-shaped USLM Title 1 document is captured
   under `us/scripts/uslm/testdata/`; the importer test zips it in-memory and
   serves it via `httptest`.
+
+## Update 2026-12-27
+
+The source became reachable and the importer was corrected against real files:
+the root is `<uscDoc>`, sections sit at any depth, their text is mostly in
+`<subsection>`/`<paragraph>` rather than `<content>`, and the current release
+point is read from the site banner.

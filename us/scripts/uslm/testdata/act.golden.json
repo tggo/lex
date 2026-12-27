@@ -1,14 +1,14 @@
 {
   "Country": "us",
   "TypeSlug": "usc-title",
-  "Year": 2024,
+  "Year": 2026,
   "Number": "title-1",
   "IDLocal": "usc/title-1",
   "Expression": {
-    "Title": "Title 1 - General Provisions",
+    "Title": "Title 1",
     "LangTag": "en",
     "LangAlpha3": "ENG",
-    "VersionDate": "2024-01-08T00:00:00Z",
+    "VersionDate": "2026-09-09T00:00:00Z",
     "FirstInForceDate": "0001-01-01T00:00:00Z",
     "Status": 1,
     "NoLongerInForce": "0001-01-01T00:00:00Z",
@@ -18,17 +18,17 @@
       {
         "Number": "1",
         "Label": "§ 1. Words denoting number, gender, and so forth",
-        "Text": "In determining the meaning of any Act of Congress, unless the context indicates otherwise— words importing the singular include and apply to several persons, parties, or things;"
+        "Text": "In determining the meaning of any Act of Congress, unless the context indicates otherwise— words importing the singular include and apply to several persons, parties, or things; words importing the plural include the singular; words importing the masculine gender include the feminine as well; words used in the present tense include the future as well as the present; the words “insane” and “insane person” shall include every idiot, insane person, and person non compos mentis; the words “person” and “whoever” include corporations, companies, associations, firms, partnerships, societies, and joint stock companies, as well as individuals; “officer” includes any person authorized by law to perform the duties of the office; “signature” or “subscription” includes a mark when the person making the same intended it as such; “oath” includes affirmation, and “sworn” includes affirmed; “writing” includes printing and typewriting and reproductions of visual symbols by photographing, multigraphing, mimeographing, manifolding, or otherwise."
       },
       {
         "Number": "2",
-        "Label": "§ 2. \"County\" as including \"parish\", and so forth",
-        "Text": "The word \"county\" includes a parish, or any other equivalent subdivision of a State or Territory of the United States."
+        "Label": "§ 2. “County” as including “parish”, and so forth",
+        "Text": "The word “county” includes a parish, or any other equivalent subdivision of a State or Territory of the United States."
       },
       {
-        "Number": "5",
-        "Label": "§ 5. Repealed",
-        "Text": "Repealed. Pub. L. 99-514, title XVIII, §1899A(1), Oct. 22, 1986, 100 Stat. 2958."
+        "Number": "7",
+        "Label": "§ 7. Marriage",
+        "Text": "(a) For the purposes of any Federal law, rule, or regulation in which marital status is a factor, an individual shall be considered married if that individual’s marriage is between 2 individuals and is valid in the State where the marriage was entered into or, in the case of a marriage entered into outside any State, if the marriage is between 2 individuals and is valid in the place where entered into and the marriage could have been entered into in a State. (b) In this section, the term “State” means a State, the District of Columbia, the Commonwealth of Puerto Rico, or any other territory or possession of the United States. (c) For purposes of subsection (a), in determining whether a marriage is valid in a State or the place where entered into, if outside of any State, only the law of the jurisdiction applicable at the time the marriage was entered into may be considered."
       }
     ],
     "Amends": null,

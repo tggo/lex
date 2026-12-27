@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/css" href="usctitle.css"?>
+<uscDoc xsi:schemaLocation="http://xml.house.gov/schemas/uslm/1.0 USLM-1.0.15.xsd" xml:lang="en" identifier="/us/usc/t5" xmlns="http://xml.house.gov/schemas/uslm/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
+<meta>
+  <dc:title>Title 5</dc:title>
+  <dc:type>USCTitle</dc:type>
+  <docNumber>5</docNumber>
+  <docPublicationName>Online@119-162not155</docPublicationName>
+  <property role="is-positive-law">yes</property>
+  <dc:publisher>OLRC</dc:publisher>
+  <dcterms:created>2026-09-09T11:00:03</dcterms:created>
+  <dc:creator>USCConverter 1.7.2</dc:creator>
+</meta>
+<main>
+<title id="id26da7eca-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5"><num value="5">Title 5—</num><heading>GOVERNMENT ORGANIZATION AND EMPLOYEES</heading>
+<subchapter style="-uslm-lc:I81" id="id27e5865a-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/ptIII/sptD/ch57/schI"><num value="I">SUBCHAPTER I—</num><heading>TRAVEL AND SUBSISTENCE EXPENSES; MILEAGE ALLOWANCES</heading>
+<section style="-uslm-lc:I80" id="id27f194bc-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757"><num value="5757">§ 5757.<ref class="footnoteRef" idref="fn002121">1</ref><note type="footnote" id="fn002121"><num>1</num> Another section 5757 is set out after this section.</note></num><heading> Payment of expenses to obtain professional credentials</heading><subsection style="-uslm-lc:I11" class="indent0" id="id27f194bd-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a"><num value="a">(a)</num><chapeau> An agency may use appropriated funds or funds otherwise available to the agency to pay for—</chapeau><paragraph style="-uslm-lc:I12" class="indent1" id="id27f194be-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a/1"><num value="1">(1)</num><content> expenses for employees to obtain professional credentials, including expenses for professional accreditation, State-imposed and professional licenses, and professional certification; and</content>
+</paragraph>
+<paragraph style="-uslm-lc:I12" class="indent1" id="id27f194bf-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a/2"><num value="2">(2)</num><content> examinations to obtain such credentials.</content>
+</paragraph>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id27f194c0-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/b"><num value="b">(b)</num><content> The authority under subsection (a) may not be exercised on behalf of any employee occupying or seeking to qualify for appointment to any position that is excepted from the competitive service because of the confidential, policy-determining, policy-making, or policy-advocating character of the position.</content>
+</subsection>
+<sourceCredit id="id27f194c1-ac5f-11f1-a76e-9d053fb5b48a">(Added <ref href="/us/pl/107/107/dA/tXI/s1112/a">Pub. L. 107–107, div. A, title XI, § 1112(a)</ref>, <date date="2001-12-28">Dec. 28, 2001</date>, <ref href="/us/stat/115/1238">115 Stat. 1238</ref>.)</sourceCredit>
+</section>
+<section style="-uslm-lc:I80" id="id27f194c2-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757"><num value="5757">§ 5757.<ref class="footnoteRef" idref="fn002122">1</ref><note type="footnote" id="fn002122"><num>1</num> Another section 5757 is set out preceding this section.</note></num><heading> Extended assignment incentive</heading><subsection style="-uslm-lc:I11" class="indent0" id="id27f194c3-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a"><num value="a">(a)</num><chapeau> The head of an Executive agency may pay an extended assignment incentive to an employee if—</chapeau><paragraph style="-uslm-lc:I12" class="indent1" id="id27f194c4-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a/1"><num value="1">(1)</num><content> the employee has completed at least 2 years of continuous service in 1 or more civil service positions located in a territory or possession of the United States, the Commonwealth of Puerto Rico, or the Commonwealth of the Northern Mariana Islands;</content>
+</paragraph>
+<paragraph style="-uslm-lc:I12" class="indent1" id="id27f194c5-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a/2"><num value="2">(2)</num><content> the agency determines that replacing the employee with another employee possessing the required qualifications and experience would be difficult; and</content>
+</paragraph>
+<paragraph style="-uslm-lc:I12" class="indent1" id="id27f194c6-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/a/3"><num value="3">(3)</num><content> the agency determines it is in the best interest of the Government to encourage the employee to complete a specified additional period of employment with the agency in the territory or possession, the Commonwealth of Puerto Rico or Commonwealth of the Northern Mariana Islands, except that the total amount of service performed in a particular territory, commonwealth, or possession under 1 or more agreements established under this section may not exceed 5 years.</content>
+</paragraph>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id27f194c7-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/b"><num value="b">(b)</num><chapeau> The sum of extended assignment incentive payments for a service period may not exceed the greater of—</chapeau><paragraph style="-uslm-lc:I12" class="indent1" id="id27f194c8-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/b/1"><num value="1">(1)</num><content> an amount equal to 25 percent of the annual rate of basic pay of the employee at the beginning of the service period, times the number of years in the service period; or</content>
+</paragraph>
+<paragraph style="-uslm-lc:I12" class="indent1" id="id27f194c9-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/b/2"><num value="2">(2)</num><content> $15,000 per year in the service period.</content>
+</paragraph>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id27f194ca-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/c"><num value="c">(c)</num><paragraph style="-uslm-lc:I11" class="indent0" id="id27f194cb-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/c/1"><num value="1">(1)</num><content> Payment of an extended assignment incentive shall be contingent upon the employee entering into a written agreement with the agency specifying the period of service and other terms and conditions under which the extended assignment incentive is payable.</content>
+</paragraph>
+<paragraph style="-uslm-lc:I11" class="indent0" id="id27f194cc-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/c/2"><num value="2">(2)</num><content> The agreement shall set forth the method of payment, including any use of an initial lump-sum payment, installment payments, or a final lump-sum payment upon completion of the entire period of service.</content>
+</paragraph>
+<paragraph style="-uslm-lc:I11" class="indent0" id="id27f194cd-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/c/3"><num value="3">(3)</num><content> The agreement shall describe the conditions under which the extended assignment incentive may be canceled prior to the completion of agreed-upon service period and the effect of the cancellation. The agreement shall require that if, at the time of cancellation of the incentive, the employee has received incentive payments which exceed the amount which bears the same relationship to the total amount to be paid under the agreement as the completed service period bears to the agreed-upon service period, the employee shall repay that excess amount, at a minimum, except that an employee who is involuntarily reassigned to a position stationed outside the territory, commonwealth, or possession or involuntarily separated (not for cause on charges of misconduct, delinquency, or inefficiency) may not be required to repay any excess amounts.</content>
+</paragraph>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id27f194ce-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/d"><num value="d">(d)</num><content> An agency may not put an extended assignment incentive into effect during a period in which the employee is fulfilling a recruitment or relocation bonus service agreement under section 5753 or for which an employee is receiving a retention allowance under section 5754.</content>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id27f194cf-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/e"><num value="e">(e)</num><content> Extended assignment incentive payments may not be considered part of the basic pay of an employee.</content>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id27f194d0-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s5757/f"><num value="f">(f)</num><content> The Office of Personnel Management may prescribe regulations for the administration of this section, including regulations on an employee’s entitlement to retain or receive incentive payments when an agreement is canceled. Neither this section nor implementing regulations may impair any agency’s independent authority to administratively determine compensation for a class of its employees.</content>
+</subsection>
+<sourceCredit id="id27f194d1-ac5f-11f1-a76e-9d053fb5b48a">(Added <ref href="/us/pl/107/273/dA/tII/s207/a/1">Pub. L. 107–273, div. A, title II, § 207(a)(1)</ref>, <date date="2002-11-02">Nov. 2, 2002</date>, <ref href="/us/stat/116/1779">116 Stat. 1779</ref>.)</sourceCredit>
+
+</section>
+<note topic="miscellaneous"><quotedContent><section identifier="/us/usc/t5/s9999"><num value="9999">§ 9999.</num><heading>Quoted in a note</heading><content>Not law here.</content></section></quotedContent></note>
+<section status="repealed" style="-uslm-lc:I80" id="id271f9e71-ac5f-11f1-a76e-9d053fb5b48a" identifier="/us/usc/t5/s582"><num value="582">[§ 582.</num><heading> Repealed. <ref href="/us/pl/104/320/s4/b/1">Pub. L. 104–320, § 4(b)(1)</ref>, <date date="1996-10-19">Oct. 19, 1996</date>, <ref href="/us/stat/110/3871">110 Stat. 3871</ref>]</heading>
+</section>
+</subchapter></title></main></uscDoc>

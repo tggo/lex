@@ -5,30 +5,30 @@
   },
   "get_act": {
     "act": {
-      "uri": "https://lex.dev/eli/us/usc-title/2024/title-1",
+      "uri": "https://lex.dev/eli/us/usc-title/2026/title-1",
       "country": "us",
       "type": "usc-title",
-      "year": 2024,
+      "year": 2026,
       "number": "title-1",
-      "title": "Title 1 - General Provisions",
-      "version_date": "2024-01-08",
+      "title": "Title 1",
+      "version_date": "2026-09-09",
       "status": "in_force",
       "source_url": "http://fixture/dl/us/pl/119/4/xml_usc01@119-4.zip",
       "articles": [
         {
           "number": "1",
           "label": "§ 1. Words denoting number, gender, and so forth",
-          "text": "In determining the meaning of any Act of Congress, unless the context indicates otherwise— words importing the singular include and apply to several persons, parties, or things;"
+          "text": "In determining the meaning of any Act of Congress, unless the context indicates otherwise— words importing the singular include and apply to several persons, parties, or things; words importing the plural include the singular; words importing the masculine gender include the feminine as well; words used in the present tense include the future as well as the present; the words “insane” and “insane person” shall include every idiot, insane person, and person non compos mentis; the words “person” and “whoever” include corporations, companies, associations, firms, partnerships, societies, and joint stock companies, as well as individuals; “officer” includes any person authorized by law to perform the duties of the office; “signature” or “subscription” includes a mark when the person making the same intended it as such; “oath” includes affirmation, and “sworn” includes affirmed; “writing” includes printing and typewriting and reproductions of visual symbols by photographing, multigraphing, mimeographing, manifolding, or otherwise."
         },
         {
           "number": "2",
-          "label": "§ 2. \"County\" as including \"parish\", and so forth",
-          "text": "The word \"county\" includes a parish, or any other equivalent subdivision of a State or Territory of the United States."
+          "label": "§ 2. “County” as including “parish”, and so forth",
+          "text": "The word “county” includes a parish, or any other equivalent subdivision of a State or Territory of the United States."
         },
         {
-          "number": "5",
-          "label": "§ 5. Repealed",
-          "text": "Repealed. Pub. L. 99-514, title XVIII, §1899A(1), Oct. 22, 1986, 100 Stat. 2958."
+          "number": "7",
+          "label": "§ 7. Marriage",
+          "text": "(a) For the purposes of any Federal law, rule, or regulation in which marital status is a factor, an individual shall be considered married if that individual’s marriage is between 2 individuals and is valid in the State where the marriage was entered into or, in the case of a marriage entered into outside any State, if the marriage is between 2 individuals and is valid in the place where entered into and the marriage could have been entered into in a State. (b) In this section, the term “State” means a State, the District of Columbia, the Commonwealth of Puerto Rico, or any other territory or possession of the United States. (c) For purposes of subsection (a), in determining whether a marriage is valid in a State or the place where entered into, if outside of any State, only the law of the jurisdiction applicable at the time the marriage was entered into may be considered."
         }
       ]
     }
@@ -37,7 +37,7 @@
     "article": {
       "number": "1",
       "label": "§ 1. Words denoting number, gender, and so forth",
-      "text": "In determining the meaning of any Act of Congress, unless the context indicates otherwise— words importing the singular include and apply to several persons, parties, or things;"
+      "text": "In determining the meaning of any Act of Congress, unless the context indicates otherwise— words importing the singular include and apply to several persons, parties, or things; words importing the plural include the singular; words importing the masculine gender include the feminine as well; words used in the present tense include the future as well as the present; the words “insane” and “insane person” shall include every idiot, insane person, and person non compos mentis; the words “person” and “whoever” include corporations, companies, associations, firms, partnerships, societies, and joint stock companies, as well as individuals; “officer” includes any person authorized by law to perform the duties of the office; “signature” or “subscription” includes a mark when the person making the same intended it as such; “oath” includes affirmation, and “sworn” includes affirmed; “writing” includes printing and typewriting and reproductions of visual symbols by photographing, multigraphing, mimeographing, manifolding, or otherwise."
     }
   },
   "list_amendments": {
@@ -48,21 +48,14 @@
   "search_congress": {
     "hits": [
       {
-        "uri": "https://lex.dev/eli/us/usc-title/2024/title-1/2024-01-08/en/art_1",
-        "act_uri": "https://lex.dev/eli/us/usc-title/2024/title-1",
+        "uri": "https://lex.dev/eli/us/usc-title/2026/title-1/2026-09-09/en/art_1",
+        "act_uri": "https://lex.dev/eli/us/usc-title/2026/title-1",
         "kind": "article",
         "snippet": "…determining the meaning of any Act of [Congress,] unless the context indicates otherwise— words importing…"
       }
     ]
   },
   "search_provisions": {
-    "hits": [
-      {
-        "uri": "https://lex.dev/eli/us/usc-title/2024/title-1/2024-01-08/en",
-        "act_uri": "https://lex.dev/eli/us/usc-title/2024/title-1",
-        "kind": "title",
-        "snippet": "Title 1 - General [Provisions]"
-      }
-    ]
+    "hits": []
   }
 }

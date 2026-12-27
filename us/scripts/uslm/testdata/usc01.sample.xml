@@ -1,42 +1,45 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<uslm xmlns="http://schemas.gpo.gov/xml/uslm" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
-  <meta>
-    <docNumber>1</docNumber>
-    <docPublicationName>United States Code</docPublicationName>
-    <dc:title>Title 1 - General Provisions</dc:title>
-    <dcterms:created>2024-01-08</dcterms:created>
-    <dcterms:modified>2024-01-08T00:00:00Z</dcterms:modified>
-  </meta>
-  <main>
-    <title identifier="/us/usc/t1">
-      <num value="1">Title 1—</num>
-      <heading>GENERAL PROVISIONS</heading>
-      <chapter identifier="/us/usc/t1/ch1">
-        <num value="1">CHAPTER 1—</num>
-        <heading>RULES OF CONSTRUCTION</heading>
-        <section identifier="/us/usc/t1/s1" startPeriod="2024-01-08">
-          <num value="1">§ 1.</num>
-          <heading>Words denoting number, gender, and so forth</heading>
-          <content>
-            <p>In determining the meaning of any Act of Congress, unless the context indicates otherwise—</p>
-            <p>words importing the singular include and apply to several persons, parties, or things;</p>
-          </content>
-        </section>
-        <section identifier="/us/usc/t1/s2" startPeriod="2024-01-08">
-          <num value="2">§ 2.</num>
-          <heading>&quot;County&quot; as including &quot;parish&quot;, and so forth</heading>
-          <content>
-            <p>The word &quot;county&quot; includes a parish, or any other equivalent subdivision of a State or Territory of the United States.</p>
-          </content>
-        </section>
-        <section identifier="/us/usc/t1/s5" status="repealed" startPeriod="2024-01-08">
-          <num value="5">§ 5.</num>
-          <heading>Repealed</heading>
-          <content>
-            <p>Repealed. Pub. L. 99-514, title XVIII, &#167;1899A(1), Oct. 22, 1986, 100 Stat. 2958.</p>
-          </content>
-        </section>
-      </chapter>
-    </title>
-  </main>
-</uslm>
+<?xml-stylesheet type="text/css" href="usctitle.css"?>
+<uscDoc xsi:schemaLocation="http://xml.house.gov/schemas/uslm/1.0 USLM-1.0.15.xsd" xml:lang="en" identifier="/us/usc/t1" xmlns="http://xml.house.gov/schemas/uslm/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
+<meta>
+  <dc:title>Title 1</dc:title>
+  <dc:type>USCTitle</dc:type>
+  <docNumber>1</docNumber>
+  <docPublicationName>Online@119-162not155</docPublicationName>
+  <property role="is-positive-law">yes</property>
+  <dc:publisher>OLRC</dc:publisher>
+  <dcterms:created>2026-09-09T11:00:02</dcterms:created>
+  <dc:creator>USCConverter 1.7.2</dc:creator>
+</meta>
+<main>
+<title id="id2293fb59-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1"><num value="1">Title 1—</num><heading>GENERAL PROVISIONS</heading>
+<chapter style="-uslm-lc:I81" id="id2293fb64-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/ch1"><num value="1">CHAPTER 1—</num><heading>RULES OF CONSTRUCTION</heading>
+<section style="-uslm-lc:I80" id="id22966c69-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/s1"><num value="1">§ 1.</num><heading> Words denoting number, gender, and so forth</heading><content>
+<p style="-uslm-lc:I11" class="indent0">In determining the meaning of any Act of Congress, unless the context indicates otherwise—</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">words importing the singular include and apply to several persons, parties, or things;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">words importing the plural include the singular;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">words importing the masculine gender include the feminine as well;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">words used in the present tense include the future as well as the present;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">the words “insane” and “insane person” shall include every idiot, insane person, and person non compos mentis;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">the words “person” and “whoever” include corporations, companies, associations, firms, partnerships, societies, and joint stock companies, as well as individuals;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">“officer” includes any person authorized by law to perform the duties of the office;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">“signature” or “subscription” includes a mark when the person making the same intended it as such;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">“oath” includes affirmation, and “sworn” includes affirmed;</p>
+<p style="-uslm-lc:I12" role="listItem" class="indent1">“writing” includes printing and typewriting and reproductions of visual symbols by photographing, multigraphing, mimeographing, manifolding, or otherwise.</p>
+</content><sourceCredit id="id22966c6a-ac5f-11f1-b305-cffed5d16a19">(<ref href="/us/act/1947-07-30/ch388">July 30, 1947, ch. 388</ref>, <ref href="/us/stat/61/633">61 Stat. 633</ref>; <ref href="/us/act/1948-06-25/ch645/s6">June 25, 1948, ch. 645, § 6</ref>, <ref href="/us/stat/62/859">62 Stat. 859</ref>; <ref href="/us/act/1951-10-31/ch655/s1">Oct. 31, 1951, ch. 655, § 1</ref>, <ref href="/us/stat/65/710">65 Stat. 710</ref>; <ref href="/us/pl/112/231/s2/a">Pub. L. 112–231, § 2(a)</ref>, <date date="2012-12-28">Dec. 28, 2012</date>, <ref href="/us/stat/126/1619">126 Stat. 1619</ref>.)</sourceCredit>
+
+</section>
+<section style="-uslm-lc:I80" id="id2298b697-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/s2"><num value="2">§ 2.</num><heading> “County” as including “parish”, and so forth</heading><content>
+<p style="-uslm-lc:I11" class="indent0">The word “county” includes a parish, or any other equivalent subdivision of a State or Territory of the United States.</p>
+</content><sourceCredit id="id2298b698-ac5f-11f1-b305-cffed5d16a19">(<ref href="/us/act/1947-07-30/ch388">July 30, 1947, ch. 388</ref>, <ref href="/us/stat/61/633">61 Stat. 633</ref>.)</sourceCredit>
+</section>
+<section style="-uslm-lc:I80" id="id2298b6a1-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/s7"><num value="7">§ 7.</num><heading> Marriage</heading><subsection style="-uslm-lc:I11" class="indent0" id="id2298b6a2-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/s7/a"><num value="a">(a)</num><content> For the purposes of any Federal law, rule, or regulation in which marital status is a factor, an individual shall be considered married if that individual’s marriage is between 2 individuals and is valid in the State where the marriage was entered into or, in the case of a marriage entered into outside any State, if the marriage is between 2 individuals and is valid in the place where entered into and the marriage could have been entered into in a State.</content>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id2298b6a3-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/s7/b"><num value="b">(b)</num><content> In this section, the term “State” means a State, the District of Columbia, the Commonwealth of Puerto Rico, or any other territory or possession of the United States.</content>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id2298b6a4-ac5f-11f1-b305-cffed5d16a19" identifier="/us/usc/t1/s7/c"><num value="c">(c)</num><content> For purposes of subsection (a), in determining whether a marriage is valid in a State or the place where entered into, if outside of any State, only the law of the jurisdiction applicable at the time the marriage was entered into may be considered.</content>
+</subsection>
+<sourceCredit id="id2298b6a5-ac5f-11f1-b305-cffed5d16a19">(Added <ref href="/us/pl/104/199/s3/a">Pub. L. 104–199, § 3(a)</ref>, <date date="1996-09-21">Sept. 21, 1996</date>, <ref href="/us/stat/110/2419">110 Stat. 2419</ref>; amended <ref href="/us/pl/117/228/s5">Pub. L. 117–228, § 5</ref>, <date date="2022-12-13">Dec. 13, 2022</date>, <ref href="/us/stat/136/2306">136 Stat. 2306</ref>.)</sourceCredit>
+
+</section>
+</chapter></title></main></uscDoc>

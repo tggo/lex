@@ -18,11 +18,12 @@ Portal: `https://uscode.house.gov/download/download.shtml`
 | Resource | Contents |
 |----------|----------|
 | `releasepoints/us/pl/<congress>/<law>/xml_usc<TT>@<congress>-<law>.zip` | one title's USLM XML (point-in-time release point) |
-| `currentrelease.shtml` | the current release point |
+| `https://uscode.house.gov/browse.html` | banner naming the current release point |
 | `resources/` | USLM schema + user guide |
 
-Each per-title zip contains a single `usc<TT>.xml`. Structure: `<uslm>` →
-`<meta>` (publication dates) + `<main><title>` → `<chapter>`* → `<section>`*.
+Each per-title zip contains a single `usc<TT>.xml`. Structure: `<uscDoc>` →
+`<meta>` (publication dates) + `<main><title>` → `<section>`* at any depth
+(chapter, subchapter, part, …). Notes and source credits are not imported.
 The release-point zip URL the title was fetched from is stored as
 `lex:sourceURL`.
 
@@ -58,14 +59,14 @@ keyed by its section number.
 
 ```bash
 # A few titles from a specific release point, with article text:
-go run ./us/scripts/import -out us/data/graph -titles 1,5,26 -release 119-4
+go run ./us/scripts/import -out us/data/graph -titles 1,5,26
 
 # Everything (all 54 titles) — large, rate-limited crawl:
 go run ./us/scripts/import -out us/data/graph
 ```
 
-Flags: `-out`, `-base` (release-point dir URL), `-release` (tag in zip
-filenames, e.g. `119-4`), `-ua`, `-titles` (comma-separated, empty = all 1..54),
+Flags: `-out`, `-base` (release points root URL), `-release` (e.g. `119-4`;
+default: the current one, read from the `-current` page), `-ua`, `-titles` (comma-separated, empty = all 1..54),
 `-rps` (request rate limit, default 2/s).
 
 - `scripts/uslm/` — pure, offline parser + mapper: USLM per-title XML →

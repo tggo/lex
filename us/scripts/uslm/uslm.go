@@ -12,8 +12,10 @@
 package uslm
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -29,11 +31,12 @@ const (
 	langAlpha3 = "ENG"
 )
 
-// Document is the root <uslm> element of a US Code title file.
+// Document is the root element of a US Code title file: <uscDoc> in the OLRC
+// bulk files (USLM 1.0).
 type Document struct {
-	XMLName xml.Name `xml:"uslm"`
-	Meta    Meta     `xml:"meta"`
-	Main    Main     `xml:"main"`
+	XMLName xml.Name
+	Meta    Meta `xml:"meta"`
+	Main    Main `xml:"main"`
 }
 
 // Meta is the <meta> block carrying publication metadata.
@@ -55,27 +58,17 @@ type Title struct {
 	Identifier string    `xml:"identifier,attr"` // e.g. "/us/usc/t1"
 	Num        Num       `xml:"num"`
 	Heading    string    `xml:"heading"`
-	Chapters   []Chapter `xml:"chapter"`
-	// Some titles place sections directly under the title (no chapter).
-	Sections []Section `xml:"section"`
-}
-
-// Chapter groups sections within a title.
-type Chapter struct {
-	Identifier string    `xml:"identifier,attr"`
-	Num        Num       `xml:"num"`
-	Heading    string    `xml:"heading"`
-	Sections   []Section `xml:"section"`
+	Sections   []Section `xml:"-"` // every section at any depth, in document order
 }
 
 // Section is a single USC section — mapped to a lex:Article.
 type Section struct {
-	Identifier  string  `xml:"identifier,attr"` // e.g. "/us/usc/t1/s1"
-	Status      string  `xml:"status,attr"`     // e.g. "repealed" (absent = operative)
-	StartPeriod string  `xml:"startPeriod,attr"`
-	Num         Num     `xml:"num"`
-	Heading     string  `xml:"heading"`
-	Content     Content `xml:"content"`
+	Identifier  string // e.g. "/us/usc/t1/s1"
+	Status      string // e.g. "repealed" (absent = operative)
+	StartPeriod string
+	Num         Num
+	Heading     string
+	Text        string // plain text: chapeau, subsections, paragraphs, …
 }
 
 // Num is a numbered-element label carrying the @value and display text.
@@ -84,21 +77,161 @@ type Num struct {
 	Text  string `xml:",chardata"`
 }
 
-// Content holds the section body; we keep the flattened text only.
-type Content struct {
-	Inner string `xml:",innerxml"`
-}
-
 // ParseDocument decodes a USLM per-title XML file.
 func ParseDocument(b []byte) (*Document, error) {
 	var d Document
 	if err := xml.Unmarshal(b, &d); err != nil {
 		return nil, fmt.Errorf("uslm: parse document: %w", err)
 	}
-	if d.XMLName.Local != "uslm" {
-		return nil, fmt.Errorf("uslm: root element is %q, want uslm", d.XMLName.Local)
+	if d.XMLName.Local != "uscDoc" {
+		return nil, fmt.Errorf("uslm: root element is %q, want uscDoc", d.XMLName.Local)
 	}
+	secs, err := parseSections(b)
+	if err != nil {
+		return nil, err
+	}
+	d.Main.Title.Sections = secs
 	return &d, nil
+}
+
+// notLaw lists elements that surround the law without being its text: editorial
+// notes (which may quote whole sections of other acts), source credits, and
+// tables of contents.
+var notLaw = map[string]bool{"note": true, "notes": true, "sourceCredit": true, "toc": true}
+
+// parseSections collects every <section> of the title. Sections sit at any
+// depth (title, chapter, subchapter, part, subpart, …), so the file is walked
+// as a token stream instead of being mapped level by level.
+func parseSections(b []byte) ([]Section, error) {
+	var out []Section
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return out, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("uslm: parse sections: %w", err)
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		switch {
+		case notLaw[se.Name.Local]:
+			err = dec.Skip()
+		case se.Name.Local == "section":
+			var s Section
+			s, err = parseSection(dec, se)
+			out = append(out, s)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("uslm: parse sections: %w", err)
+		}
+	}
+}
+
+// parseSection reads one <section>, whose start tag was just consumed. Its own
+// <num> and <heading> become the label; all other content becomes the text.
+func parseSection(dec *xml.Decoder, start xml.StartElement) (Section, error) {
+	s := Section{
+		Identifier:  attr(start, "identifier"),
+		Status:      attr(start, "status"),
+		StartPeriod: attr(start, "startPeriod"),
+	}
+	var body strings.Builder
+	for depth := 0; ; {
+		tok, err := dec.Token()
+		if err != nil {
+			return s, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch {
+			case notLaw[t.Name.Local] || footnoteMark(t):
+				if err := dec.Skip(); err != nil {
+					return s, err
+				}
+			case depth == 0 && t.Name.Local == "num":
+				s.Num.Value = attr(t, "value")
+				if s.Num.Text, err = elementText(dec); err != nil {
+					return s, err
+				}
+			case depth == 0 && t.Name.Local == "heading":
+				if s.Heading, err = elementText(dec); err != nil {
+					return s, err
+				}
+			default:
+				depth++
+				separate(&body, t.Name)
+			}
+		case xml.EndElement:
+			if depth == 0 {
+				s.Text = strings.Join(strings.Fields(body.String()), " ")
+				return s, nil
+			}
+			depth--
+			separate(&body, t.Name)
+		case xml.CharData:
+			body.Write(t)
+		}
+	}
+}
+
+// inline lists elements inside running text; every other element is a block
+// whose edges separate words.
+var inline = map[string]bool{"ref": true, "i": true, "b": true, "sup": true, "sub": true, "inline": true, "date": true, "term": true, "span": true}
+
+func separate(b *strings.Builder, n xml.Name) {
+	if !inline[n.Local] {
+		b.WriteByte(' ')
+	}
+}
+
+// elementText returns the whitespace-collapsed text of the element whose start
+// tag was just consumed, up to and including its end tag.
+func elementText(dec *xml.Decoder) (string, error) {
+	var b strings.Builder
+	for depth := 0; ; {
+		tok, err := dec.Token()
+		if err != nil {
+			return "", err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if notLaw[t.Name.Local] || footnoteMark(t) {
+				if err := dec.Skip(); err != nil {
+					return "", err
+				}
+				continue
+			}
+			depth++
+			separate(&b, t.Name)
+		case xml.EndElement:
+			if depth == 0 {
+				return strings.Join(strings.Fields(b.String()), " "), nil
+			}
+			depth--
+			separate(&b, t.Name)
+		case xml.CharData:
+			b.Write(t)
+		}
+	}
+}
+
+// footnoteMark reports whether the element is the number of a footnote. Kept, it
+// would run into the text: "section 5753" + "2" reads as section 57532.
+func footnoteMark(se xml.StartElement) bool {
+	return se.Name.Local == "ref" && attr(se, "class") == "footnoteRef"
+}
+
+func attr(se xml.StartElement, name string) string {
+	for _, a := range se.Attr {
+		if a.Name.Local == name {
+			return a.Value
+		}
+	}
+	return ""
 }
 
 // titleNumber extracts the USC title number from the title @identifier
@@ -159,23 +292,12 @@ func versionDate(d *Document) time.Time {
 	if t := parseDate(d.Meta.Created); !t.IsZero() {
 		return t
 	}
-	for _, s := range allSections(&d.Main.Title) {
+	for _, s := range d.Main.Title.Sections {
 		if t := parseDate(s.StartPeriod); !t.IsZero() {
 			return t
 		}
 	}
 	return time.Time{}
-}
-
-// allSections returns every <section> under a title, whether nested in chapters
-// or placed directly under the title, in document order.
-func allSections(t *Title) []Section {
-	var out []Section
-	out = append(out, t.Sections...)
-	for _, ch := range t.Chapters {
-		out = append(out, ch.Sections...)
-	}
-	return out
 }
 
 // titleStatus collapses the title's section statuses into a work-level status:
@@ -198,37 +320,22 @@ func titleStatus(secs []Section) schema.Status {
 	return schema.StatusInForce
 }
 
-// flatten reduces innerxml to plain text: strips tags, decodes entities, and
-// collapses whitespace — the same shape the FTS index wants.
-func flatten(inner string) string {
-	if inner == "" {
-		return ""
-	}
-	var b strings.Builder
-	dec := xml.NewDecoder(strings.NewReader("<root>" + inner + "</root>"))
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			break
-		}
-		if cd, ok := tok.(xml.CharData); ok {
-			b.Write(cd)
-			b.WriteByte(' ')
-		}
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
-}
-
 // Articles builds lex:Article nodes from the title's sections, in document
-// order, skipping sections without a usable number.
+// order, skipping sections without a usable number. Congress has enacted a few
+// section numbers twice; the second one gets the number "5757 (2)" so that the
+// two texts never share a URI.
 func Articles(t *Title) []schema.Article {
-	secs := allSections(t)
+	secs := t.Sections
 	out := make([]schema.Article, 0, len(secs))
+	seen := map[string]int{}
 	for i := range secs {
 		s := &secs[i]
 		num := sectionNumber(s)
 		if num == "" {
 			continue
+		}
+		if seen[num]++; seen[num] > 1 {
+			num = fmt.Sprintf("%s (%d)", num, seen[num])
 		}
 		label := strings.TrimSpace(s.Num.Text)
 		if h := strings.TrimSpace(s.Heading); h != "" {
@@ -241,7 +348,7 @@ func Articles(t *Title) []schema.Article {
 		out = append(out, schema.Article{
 			Number: num,
 			Label:  label,
-			Text:   flatten(s.Content.Inner),
+			Text:   s.Text,
 		})
 	}
 	return out
@@ -263,7 +370,7 @@ func ToAct(d *Document, sourceURL string, retrievedAt time.Time) (*schema.Act, e
 		title = strings.TrimSpace(strings.TrimSpace(t.Num.Text) + " " + strings.TrimSpace(t.Heading))
 	}
 
-	secs := allSections(t)
+	secs := t.Sections
 	exp := &schema.Expression{
 		Title:       title,
 		LangTag:     langTag,

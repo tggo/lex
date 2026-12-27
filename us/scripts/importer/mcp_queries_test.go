@@ -48,7 +48,7 @@ func TestMCPQueries_golden(t *testing.T) {
 
 	svc := mcp.NewService(st, idx)
 	ctx := context.Background()
-	act := schema.ResourceURI("us", "usc-title", 2024, "title-1")
+	act := schema.ResourceURI("us", "usc-title", 2026, "title-1")
 
 	results := map[string]any{}
 	q := func(label string, v any, err error) {
