@@ -34,7 +34,7 @@ type Config struct {
 	OutDir        string       // Badger store directory
 	IndexPath     string       // FTS index file; if empty, no index is built
 	UA            string       // HTTP User-Agent
-	Client        *http.Client // defaults to http.DefaultClient if nil
+	Client        *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now           time.Time    // retrieval timestamp recorded on each act
 	WithArticles  bool         // also fetch each act's HTML body and parse articles
 	WithRelations bool         // fetch the global doc index and resolve amend/cite edges
@@ -50,7 +50,7 @@ type Config struct {
 // returns the number of acts written.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Client == nil {
-		cfg.Client = http.DefaultClient
+		cfg.Client = &http.Client{Timeout: 2 * time.Minute} // a stalled request must not hang the run
 	}
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()

@@ -123,3 +123,8 @@ schema change**.
   tolerated — metadata still imports.
 - No network in tests — real `titles`/`titles/{id}`/`Versions` responses are
   captured once under `au/scripts/frl/testdata/`.
+
+## Update 2026-12-27
+
+The title list is requested with `$orderby=id`. Without it pages overlapped, and
+some titles were imported twice and others never.

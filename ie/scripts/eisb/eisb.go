@@ -48,6 +48,7 @@ type ListItem struct {
 	Number        string // act_no, e.g. "60"
 	Title         string // shortTitleEn
 	StatuteBookID string // path part of statutebookURI, e.g. "2015/act/60"
+	DateSigned    string // dateSigned, YYYY-MM-DD
 }
 
 // listEnvelope mirrors the subset of GET /v1/legislation we consume.
@@ -64,6 +65,7 @@ type listEnvelope struct {
 				ActNo          string `json:"actNo"`
 				ShortTitleEn   string `json:"shortTitleEn"`
 				StatuteBookURI string `json:"statutebookURI"`
+				DateSigned     string `json:"dateSigned"`
 			} `json:"act"`
 		} `json:"bill"`
 	} `json:"results"`
@@ -96,6 +98,7 @@ func ParseActList(b []byte) (*ActList, error) {
 			Number:        a.ActNo,
 			Title:         strings.Join(strings.Fields(a.ShortTitleEn), " "),
 			StatuteBookID: statuteBookID(a.StatuteBookURI),
+			DateSigned:    a.DateSigned,
 		})
 	}
 	return out, nil
@@ -154,13 +157,21 @@ type Meta struct {
 }
 
 // ParseAct parses an eISB act print page into a schema.Act. retrievedAt is
-// recorded as lex:retrievedAt.
-func ParseAct(htmlBytes []byte, retrievedAt time.Time) (*schema.Act, error) {
+// recorded as lex:retrievedAt. The eISB serves some pages without their ELI
+// metadata block; identity, title and date then come from listed, the act's
+// entry in the Oireachtas list.
+func ParseAct(htmlBytes []byte, listed ListItem, retrievedAt time.Time) (*schema.Act, error) {
 	doc, err := html.Parse(bytes.NewReader(htmlBytes))
 	if err != nil {
 		return nil, fmt.Errorf("eisb: parse html: %w", err)
 	}
 	meta := extractMeta(doc)
+	fromList := meta.ELIPath == "" && listed.DateSigned != ""
+	if fromList {
+		meta.ELIPath = listed.StatuteBookID
+		meta.Title = listed.Title
+		meta.DateDocument = listed.DateSigned
+	}
 	if meta.ELIPath == "" {
 		return nil, fmt.Errorf("eisb: could not determine act ELI from page metadata")
 	}
@@ -171,6 +182,9 @@ func ParseAct(htmlBytes []byte, retrievedAt time.Time) (*schema.Act, error) {
 
 	slug := TypeSlug(meta.TypeDocument, typeWord)
 	arts := extractSections(doc)
+	if fromList && len(arts) == 0 {
+		return nil, fmt.Errorf("eisb: page has neither metadata nor sections, not an act page")
+	}
 
 	exp := &schema.Expression{
 		Title:            meta.Title,

@@ -126,3 +126,9 @@ Ireland ingestion pulls from the **eISB native-ELI pages**, enumerated via the
 - **No network in tests** — a real eISB act page (RDFa head + 3 sections) and a
   real Oireachtas list response are captured under `ie/scripts/eisb/testdata/`
   and served via `httptest`.
+
+## Update 2026-12-27
+
+Some act pages carry no ELI metadata; identity, title and signing date then come
+from the Oireachtas list. The site throttles with 403, so the default rate is
+1.5 requests/s.

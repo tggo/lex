@@ -70,7 +70,7 @@ go run ./ie/scripts/import -out ie/data/graph -from 2020 -to 2024 -articles
 ```
 
 Flags: `-out`, `-list-base`, `-eisb-base`, `-ua`, `-from` (required), `-to`
-(defaults to `-from`), `-articles`, `-rps` (request rate limit, default 5/s).
+(defaults to `-from`), `-articles`, `-rps` (request rate limit, default 1.5/s; the site answers 403 when crawled faster).
 
 - `scripts/eisb/` — pure, offline parser + mapper: Oireachtas list JSON and the
   eISB RDFa act page → `schema.Act`. Golden-tested on committed real fixtures.

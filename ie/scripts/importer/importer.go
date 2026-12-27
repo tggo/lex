@@ -28,7 +28,7 @@ const (
 	DefaultEISBBase = "http://www.irishstatutebook.ie"
 	DefaultUA       = "lex/0.1 (+https://github.com/tggo/lex)"
 	// DefaultRatePerSec throttles requests to be a polite client.
-	DefaultRatePerSec = 5.0
+	DefaultRatePerSec = 1.5 // the statute book answers 403 when crawled faster
 	pageLimit         = 500
 	maxRetries        = 4
 )
@@ -41,7 +41,7 @@ type Config struct {
 	IndexPath    string       // FTS index file; if empty, no index is built
 	Lang         string       // search language for stemming (e.g. "en")
 	UA           string       // HTTP User-Agent
-	Client       *http.Client // defaults to http.DefaultClient if nil
+	Client       *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now          time.Time    // retrieval timestamp recorded on each act
 	FromYear     int          // inclusive lower bound (required: at least one of From/To)
 	ToYear       int          // inclusive upper bound
@@ -53,7 +53,7 @@ type Config struct {
 // returns the number of acts written.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Client == nil {
-		cfg.Client = http.DefaultClient
+		cfg.Client = &http.Client{Timeout: 2 * time.Minute} // a stalled request must not hang the run
 	}
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()
@@ -170,7 +170,7 @@ func (c *client) importAct(ctx context.Context, st *store.Store, item eisb.ListI
 		log.Printf("ie import: skipping %s: fetch: %v", id, err)
 		return false, nil
 	}
-	act, err := eisb.ParseAct(b, c.cfg.Now)
+	act, err := eisb.ParseAct(b, item, c.cfg.Now)
 	if err != nil {
 		log.Printf("ie import: skipping %s: parse: %v", id, err)
 		return false, nil
@@ -209,12 +209,20 @@ func (c *client) fetch(ctx context.Context, url, accept string) ([]byte, error) 
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil
-		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
+		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500,
+			resp.StatusCode == http.StatusForbidden: // the statute book's way to throttle
 			lastErr = fmt.Errorf("fetch %s: status %d", url, resp.StatusCode)
 			if !sleepBackoff(ctx, attempt) {
 				return nil, lastErr

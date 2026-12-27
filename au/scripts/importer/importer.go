@@ -41,7 +41,7 @@ type Config struct {
 	IndexPath    string       // FTS index file; if empty, no index is built
 	Lang         string       // stemming language for the FTS index (e.g. "en")
 	UA           string       // HTTP User-Agent
-	Client       *http.Client // defaults to http.DefaultClient if nil
+	Client       *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now          time.Time    // retrieval timestamp recorded on each act
 	Collection   string       // FRL collection filter, e.g. "Act" (default "Act")
 	FromYear     int          // inclusive lower bound (0 = no bound)
@@ -63,7 +63,7 @@ const maxEpubDocs = 50
 // number of acts written.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Client == nil {
-		cfg.Client = http.DefaultClient
+		cfg.Client = &http.Client{Timeout: 2 * time.Minute} // a stalled request must not hang the run
 	}
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()
@@ -120,6 +120,7 @@ func (c *client) importYear(ctx context.Context, st *store.Store, idx *search.In
 		filter := fmt.Sprintf("year eq %d and collection eq '%s'", year, c.cfg.Collection)
 		q := url.Values{}
 		q.Set("$filter", filter)
+		q.Set("$orderby", "id") // without it pages overlap and titles get lost
 		q.Set("$top", fmt.Sprintf("%d", pageLimit))
 		q.Set("$skip", fmt.Sprintf("%d", skip))
 		q.Set("$count", "true")
@@ -290,8 +291,15 @@ func (c *client) fetchAccept(ctx context.Context, url, accept string) ([]byte, e
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil

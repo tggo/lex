@@ -27,7 +27,7 @@ func readFixture(t *testing.T, name string) []byte {
 
 func buildSampleAct(t *testing.T) *schema.Act {
 	t.Helper()
-	act, err := ParseAct(readFixture(t, "act.sample.html"), fixedTime)
+	act, err := ParseAct(readFixture(t, "act.sample.html"), ListItem{}, fixedTime)
 	if err != nil {
 		t.Fatalf("ParseAct: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestParseActList_invalid(t *testing.T) {
 }
 
 func TestParseAct_invalidHTMLNoMeta(t *testing.T) {
-	if _, err := ParseAct([]byte("<html><body><p>hi</p></body></html>"), fixedTime); err == nil {
+	if _, err := ParseAct([]byte("<html><body><p>hi</p></body></html>"), ListItem{}, fixedTime); err == nil {
 		t.Error("expected error when no ELI metadata present")
 	}
 }
@@ -267,5 +267,23 @@ func TestSectionAnchorNum(t *testing.T) {
 	}
 	if sectionAnchorNum("sec") != "" {
 		t.Error("bare sec must not be a section")
+	}
+}
+
+// Some live pages carry no ELI metadata (e.g. 2015/act/57); the list entry
+// supplies identity and date.
+func TestParseAct_noMetadataUsesListEntry(t *testing.T) {
+	item := ListItem{Year: 2015, Number: "57", Title: "Prisons Act 2015", StatuteBookID: "2015/act/57", DateSigned: "2015-12-25"}
+	// Without sections either, it is an error page served with status 200.
+	if _, err := ParseAct([]byte("<html><body>Try again later</body></html>"), item, fixedTime); err == nil {
+		t.Error("a page that is not an act was accepted")
+	}
+	act, err := ParseAct([]byte(`<html><body><table><tr><td><a name="sec1"></a><p>1. Text of section 1.</p></td></tr></table></body></html>`), item, fixedTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if act.Year != 2015 || act.Number != "57" || act.Expression.Title != "Prisons Act 2015" ||
+		act.Expression.VersionDate.Format("2006-01-02") != "2015-12-25" {
+		t.Errorf("act = %+v, expression = %+v", act, act.Expression)
 	}
 }

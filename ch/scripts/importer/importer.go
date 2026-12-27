@@ -83,7 +83,7 @@ type Config struct {
 	IndexPath string       // FTS index file; if empty, no index is built
 	Lang      string       // stemming language for the FTS index (e.g. "de")
 	UA        string       // HTTP User-Agent
-	Client    *http.Client // defaults to http.DefaultClient if nil
+	Client    *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now       time.Time    // retrieval timestamp recorded on each act
 
 	// SRNotations, when non-empty, restricts the import to these exact SR
@@ -104,7 +104,7 @@ type Config struct {
 // the number of acts written.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Client == nil {
-		cfg.Client = http.DefaultClient
+		cfg.Client = &http.Client{Timeout: 2 * time.Minute} // a stalled request must not hang the run
 	}
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()
@@ -248,8 +248,15 @@ func (c *client) fetch(ctx context.Context, sparql string) ([]byte, error) {
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil
@@ -285,8 +292,15 @@ func (c *client) fetchGET(ctx context.Context, url string) ([]byte, error) {
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil
