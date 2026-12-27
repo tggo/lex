@@ -31,7 +31,7 @@ func fixtureServer(t *testing.T) *httptest.Server {
 		}
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/eli/acts/DU", serve("publisher.sample.json"))
+	mux.HandleFunc("/eli/acts", serve("publishers.sample.json"))
 	mux.HandleFunc("/eli/acts/DU/2023", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"totalCount":1,"count":1,"offset":0,"items":[` +
 			`{"ELI":"DU/2023/2777","publisher":"DU","year":2023,"pos":2777,` +
@@ -176,13 +176,12 @@ func TestRun_publisherFetchError(t *testing.T) {
 	}
 }
 
-// A 404 on an individual act's sub-resource (e.g. /struct) must be skipped, not
-// abort the whole run.
-func TestImportYear_actFetchSkipped(t *testing.T) {
+// An act whose text (/struct, /text.html) is missing keeps its metadata.
+func TestImportYear_missingTextKeepsMetadata(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/eli/acts/DU", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/eli/acts", func(w http.ResponseWriter, r *http.Request) {
 		fxDir := filepath.Join("..", "eli", "testdata")
-		b, _ := os.ReadFile(filepath.Join(fxDir, "publisher.sample.json"))
+		b, _ := os.ReadFile(filepath.Join(fxDir, "publishers.sample.json"))
 		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("/eli/acts/DU/2023", func(w http.ResponseWriter, r *http.Request) {
@@ -214,8 +213,8 @@ func TestImportYear_actFetchSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run should tolerate a 404 sub-resource, got: %v", err)
 	}
-	if n != 0 {
-		t.Errorf("imported %d acts, want 0 (the only act's struct 404s)", n)
+	if n != 1 {
+		t.Errorf("imported %d acts, want 1 (metadata only)", n)
 	}
 }
 

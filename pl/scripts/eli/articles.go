@@ -12,8 +12,8 @@ import (
 )
 
 // StructNode is a node in the document tree from GET …/struct. Articles are
-// nodes with Type=="arti"; their Symbol (e.g. "arti_1") matches the id of the
-// corresponding element in the text.html body.
+// nodes with Type=="arti" (§ of a regulation: "para"); their ID (e.g.
+// "chpt_1-arti_1") matches the id of the element in the text.html body.
 type StructNode struct {
 	ID       string       `json:"id"`
 	Symbol   string       `json:"symbol"`
@@ -33,14 +33,17 @@ func ParseStruct(b []byte) ([]StructNode, error) {
 }
 
 // articleNodes walks the struct tree depth-first and returns the article nodes
-// (Type=="arti") in document order.
+// (Type "arti" or "para") in document order.
 func articleNodes(nodes []StructNode) []StructNode {
 	var out []StructNode
 	var walk func([]StructNode)
 	walk = func(ns []StructNode) {
 		for _, n := range ns {
-			if n.Type == "arti" {
+			// Acts are divided into articles, regulations into § ("para").
+			// What is nested below is part of the unit or quoted by it.
+			if n.Type == "arti" || n.Type == "para" {
 				out = append(out, n)
+				continue
 			}
 			if len(n.Children) > 0 {
 				walk(n.Children)
@@ -52,8 +55,8 @@ func articleNodes(nodes []StructNode) []StructNode {
 }
 
 // ParseArticles extracts article structure from an act's struct tree and its
-// text.html body. Each article node's Symbol is matched against the element
-// carrying the exact id="<symbol>" in the HTML; that element's subtree text
+// text.html body. Each article node's ID is matched against the element
+// carrying the exact same id in the HTML; that element's subtree text
 // (heading plus body, including any quoted provisions) becomes lex:text.
 func ParseArticles(structJSON, htmlBytes []byte) ([]schema.Article, error) {
 	nodes, err := ParseStruct(structJSON)
@@ -73,11 +76,12 @@ func ParseArticles(structJSON, htmlBytes []byte) ([]schema.Article, error) {
 
 	out := make([]schema.Article, 0, len(arts))
 	for _, a := range arts {
-		id := a.Symbol
-		if id == "" {
-			id = a.ID
+		// The full id ("chpt_1-arti_1") is the one in the HTML; the short symbol
+		// matches only in acts without chapters.
+		n, ok := byID[a.ID]
+		if !ok {
+			n, ok = byID[a.Symbol]
 		}
-		n, ok := byID[id]
 		if !ok {
 			continue // no body for this article in the HTML
 		}

@@ -16,11 +16,11 @@ Base: `https://api.sejm.gov.pl/eli/acts`
 
 | Endpoint | Contents |
 |----------|----------|
-| `GET /{pub}` | publisher info incl. list of available `years` |
+| `GET /` | publishers with their available `years` |
 | `GET /{pub}/{year}` | paginated act list (`?limit=&offset=`) |
 | `GET /{pub}/{year}/{pos}` | act detail — `type`, `status`, `inForce`, dates |
 | `GET /{pub}/{year}/{pos}/references` | amends / repeals / legal-basis edges |
-| `GET /{pub}/{year}/{pos}/struct` | document tree (articles = `type:"arti"`) |
+| `GET /{pub}/{year}/{pos}/struct` | document tree (articles = `type:"arti"`, § of regulations = `type:"para"`) |
 | `GET /{pub}/{year}/{pos}/text.html` | full consolidated text |
 
 Each act's ELI (e.g. `DU/2024/1984`) maps to the human, RDFa-annotated page

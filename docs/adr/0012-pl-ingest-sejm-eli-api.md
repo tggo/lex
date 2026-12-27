@@ -108,3 +108,12 @@ pages. The PL importer:
   change. Point-in-time revisions are out of scope for v1 (store current text).
 - No network in tests — real `list`/`detail`/`references`/`struct`/`text.html`
   responses are captured once under `pl/scripts/eli/testdata/`.
+
+## Update 2026-12-27
+
+`GET /eli/acts/{pub}` now returns 404; years come from `GET /eli/acts`. An act
+whose text is unavailable is kept with its metadata. The API has no HTML text
+for 2025 and later, so those acts are metadata only.
+
+Units are matched by their full id (`chpt_1-arti_1`), which acts divided into
+chapters need, and the § units of regulations are imported as articles.

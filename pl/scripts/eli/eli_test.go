@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -143,11 +144,15 @@ func TestParseActList(t *testing.T) {
 	}
 }
 
-func TestParsePublisherInfo(t *testing.T) {
-	p, err := ParsePublisherInfo(readFixture(t, "publisher.sample.json"))
+func TestParsePublishers(t *testing.T) {
+	ps, err := ParsePublishers(readFixture(t, "publishers.sample.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(ps) != 2 {
+		t.Fatalf("publishers = %d, want 2", len(ps))
+	}
+	p := ps[0]
 	if p.Code != "DU" {
 		t.Errorf("code = %q, want DU", p.Code)
 	}
@@ -240,5 +245,25 @@ func TestParseArticles_noArticles(t *testing.T) {
 	}
 	if arts != nil {
 		t.Errorf("want nil articles, got %v", arts)
+	}
+}
+
+// In an act with chapters the element ids carry the chapter; regulations have §
+// instead of articles.
+func TestParseArticles_chaptersAndParagraphs(t *testing.T) {
+	arts, err := ParseArticles([]byte(`[{"id":"part_1","type":"part","children":[
+{"id":"chpt_1","type":"chpt","children":[{"id":"chpt_1-arti_1","symbol":"arti_1","type":"arti","name":"1","title":"Art. 1.","children":[
+  {"id":"chpt_1-arti_1-arti_9","symbol":"arti_9","type":"arti","name":"9","title":"Art. 9."}]}]},
+{"id":"para_1","symbol":"para_1","type":"para","name":"1","title":"§ 1."}]}]`),
+		[]byte(`<div id="chpt_1-arti_1">Art. 1. One <div id="chpt_1-arti_1-arti_9">quoted</div></div><div id="para_1">§ 1. Two</div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []schema.Article{
+		{Number: "1", Label: "Art. 1.", Text: "Art. 1. One quoted"},
+		{Number: "1", Label: "§ 1.", Text: "§ 1. Two"},
+	}
+	if !slices.Equal(arts, want) {
+		t.Errorf("got %+v, want %+v", arts, want)
 	}
 }

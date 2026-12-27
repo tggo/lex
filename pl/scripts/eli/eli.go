@@ -49,7 +49,7 @@ type ActList struct {
 	Items      []ListItem `json:"items"`
 }
 
-// PublisherInfo is GET /eli/acts/{publisher}: the years available.
+// PublisherInfo is one entry of GET /eli/acts: a publisher and its years.
 type PublisherInfo struct {
 	Code      string `json:"code"`
 	Name      string `json:"name"`
@@ -98,13 +98,13 @@ func ParseActList(b []byte) (*ActList, error) {
 	return &l, nil
 }
 
-// ParsePublisherInfo decodes a publisher index (available years).
-func ParsePublisherInfo(b []byte) (*PublisherInfo, error) {
-	var p PublisherInfo
+// ParsePublishers decodes the list of publishers (GET /eli/acts).
+func ParsePublishers(b []byte) ([]PublisherInfo, error) {
+	var p []PublisherInfo
 	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, fmt.Errorf("eli: parse publisher info: %w", err)
+		return nil, fmt.Errorf("eli: parse publishers: %w", err)
 	}
-	return &p, nil
+	return p, nil
 }
 
 // ParseDetail decodes an act detail document.

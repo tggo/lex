@@ -128,7 +128,7 @@ func TestImportAct_referencesSkipped(t *testing.T) {
 
 // A struct sub-resource 404 (the live failure: DU/2024/1064/struct status 404)
 // is skipped, not fatal.
-func TestImportAct_structSkipped(t *testing.T) {
+func TestImportAct_structMissingKeepsMetadata(t *testing.T) {
 	fxDir := filepath.Join("..", "eli", "testdata")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/DU/2023/2777", fileHandler(t, fxDir, "act_detail.sample.json"))
@@ -143,7 +143,7 @@ func TestImportAct_structSkipped(t *testing.T) {
 	if err != nil {
 		t.Errorf("struct 404 should be skipped, not fatal: %v", err)
 	}
-	if ok {
-		t.Error("expected act to be skipped (false) when struct 404")
+	if !ok {
+		t.Error("expected the act to be stored without text when struct 404s")
 	}
 }

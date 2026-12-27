@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -37,7 +38,7 @@ type Config struct {
 	IndexPath    string       // FTS index file; if empty, no index is built
 	Lang         string       // search language for stemming (e.g. "pl")
 	UA           string       // HTTP User-Agent
-	Client       *http.Client // defaults to http.DefaultClient if nil
+	Client       *http.Client // defaults to a client with a 2-minute timeout if nil
 	Now          time.Time    // retrieval timestamp recorded on each act
 	Publishers   []string     // e.g. ["DU","MP"]; defaults to both
 	FromYear     int          // inclusive lower bound (0 = no bound)
@@ -50,7 +51,7 @@ type Config struct {
 // It returns the number of acts written.
 func Run(ctx context.Context, cfg Config) (int, error) {
 	if cfg.Client == nil {
-		cfg.Client = http.DefaultClient
+		cfg.Client = &http.Client{Timeout: 2 * time.Minute} // a stalled request must not hang the run
 	}
 	if cfg.Now.IsZero() {
 		cfg.Now = time.Now().UTC()
@@ -104,14 +105,19 @@ type client struct {
 // years returns the publisher's available years filtered by the configured
 // From/To bounds, ascending.
 func (c *client) years(ctx context.Context, pub string) ([]int, error) {
-	b, err := c.fetch(ctx, c.cfg.BaseURL+"/"+pub)
+	b, err := c.fetch(ctx, c.cfg.BaseURL)
 	if err != nil {
 		return nil, err
 	}
-	info, err := eli.ParsePublisherInfo(b)
+	pubs, err := eli.ParsePublishers(b)
 	if err != nil {
 		return nil, err
 	}
+	i := slices.IndexFunc(pubs, func(p eli.PublisherInfo) bool { return p.Code == pub })
+	if i < 0 {
+		return nil, fmt.Errorf("unknown publisher %q", pub)
+	}
+	info := pubs[i]
 	var out []int
 	for _, y := range info.Years {
 		if c.cfg.FromYear != 0 && y < c.cfg.FromYear {
@@ -195,17 +201,13 @@ func (c *client) importAct(ctx context.Context, st *store.Store, item eli.ListIt
 
 	var arts []schema.Article
 	if c.cfg.WithArticles && detail.TextHTML {
-		sb, err := c.fetch(ctx, base+"/struct")
-		if err != nil {
-			return c.skipFetch(ctx, item.ELI, err)
-		}
-		tb, err := c.fetch(ctx, base+"/text.html")
-		if err != nil {
-			return c.skipFetch(ctx, item.ELI, err)
-		}
-		if arts, err = eli.ParseArticles(sb, tb); err != nil {
-			log.Printf("pl import: skipping %s: parse articles: %v", item.ELI, err)
-			return false, nil
+		// An act without a usable text still has valid metadata and relations:
+		// store those instead of losing the act.
+		if arts, err = c.fetchArticles(ctx, base); err != nil {
+			if ctx.Err() != nil {
+				return false, err // cancellation/timeout is fatal
+			}
+			log.Printf("pl import: %s: no article text (metadata only): %v", item.ELI, err)
 		}
 	}
 
@@ -223,6 +225,19 @@ func (c *client) importAct(ctx context.Context, st *store.Store, item eli.ListIt
 		}
 	}
 	return true, nil
+}
+
+// fetchArticles fetches and parses the structure and the text of one act.
+func (c *client) fetchArticles(ctx context.Context, base string) ([]schema.Article, error) {
+	sb, err := c.fetch(ctx, base+"/struct")
+	if err != nil {
+		return nil, err
+	}
+	tb, err := c.fetch(ctx, base+"/text.html")
+	if err != nil {
+		return nil, err
+	}
+	return eli.ParseArticles(sb, tb)
 }
 
 // skipFetch classifies a fetch error: context cancellation/timeout is fatal,
@@ -247,7 +262,7 @@ func (c *client) fetch(ctx context.Context, url string) ([]byte, error) {
 			return nil, err
 		}
 		req.Header.Set("User-Agent", c.cfg.UA)
-		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept", "application/json, */*;q=0.5") // text.html answers 406 to JSON only
 		resp, err := c.cfg.Client.Do(req)
 		if err != nil {
 			lastErr = fmt.Errorf("fetch %s: %w", url, err)
@@ -256,8 +271,15 @@ func (c *client) fetch(ctx context.Context, url string) ([]byte, error) {
 			}
 			continue
 		}
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if err != nil { // connection dropped mid-body: transient, never a short success
+			lastErr = fmt.Errorf("fetch: read body: %w", err)
+			if !sleepBackoff(ctx, attempt) {
+				return nil, lastErr
+			}
+			continue
+		}
 		switch {
 		case resp.StatusCode == http.StatusOK:
 			return body, nil
