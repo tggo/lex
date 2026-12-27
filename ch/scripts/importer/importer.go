@@ -53,20 +53,17 @@ SELECT ?cc ?srNotation (SAMPLE(?t) AS ?title) (SAMPLE(?ts) AS ?titleShort)
   OPTIONAL { ?cc jolux:dateNoLongerInForce ?nlf }
 } GROUP BY ?cc ?srNotation ORDER BY ?srNotation %s`
 
-// textQuery resolves, for one SR notation, the public download URL of the
+// textQuery resolves, for one ConsolidationAbstract work, the public download URL of the
 // German Akoma Ntoso XML manifestation of the most recent consolidation whose
 // applicability date is not in the future. Fedlex models full text as dated
-// jolux:Consolidation works (members of the SR's ConsolidationAbstract); each
+// jolux:Consolidation works (members of the ConsolidationAbstract); each
 // has a de Expression embodied by an XML Manifestation that is exemplified by a
-// concrete file under fedlex.data.admin.ch/filestore. The single %s is the SR
-// notation. We pick the newest applicable consolidation so the text matches the
+// concrete file under fedlex.data.admin.ch/filestore. The single %s is the work
+// URI, not the SR notation: a repealed act and its successor share a notation. We pick the newest applicable consolidation so the text matches the
 // metadata's "current consolidated" intent (see ADR-0017 and ch/README.md).
 const textQuery = `PREFIX jolux: <http://data.legilux.public.lu/resource/ontology/jolux#>
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 SELECT ?file ?dateApp WHERE {
-  ?cc a jolux:ConsolidationAbstract ;
-      jolux:classifiedByTaxonomyEntry/skos:notation "%s"^^<https://fedlex.data.admin.ch/vocabulary/notation-type/id-systematique> .
-  ?consoli jolux:isMemberOf ?cc ;
+  ?consoli jolux:isMemberOf <%s> ;
            jolux:dateApplicability ?dateApp .
   FILTER(?dateApp <= NOW())
   ?consoli jolux:isRealizedBy ?expr .
@@ -141,11 +138,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	n := 0
 	for _, a := range acts {
 		if cfg.WithArticles {
-			if arts, asOf := c.fetchArticles(ctx, a.Number); arts != nil {
+			if arts, asOf := c.fetchArticles(ctx, a.Number, a.Expression.SourceURL); arts != nil {
 				a.Expression.Articles = arts
 				// The text is a dated consolidation, so that date is its as-of
 				// date, not the day the act first entered into force.
-				if t := fedlex.ParseDate(asOf); !t.IsZero() && a.Expression.Status != schema.StatusRepealed {
+				if t := fedlex.ParseDate(asOf); t.IsZero() {
+					log.Printf("ch import: SR %s: unusable consolidation date %q", a.Number, asOf)
+				} else if a.Expression.Status != schema.StatusRepealed {
 					a.Expression.VersionDate = t
 				}
 			}
@@ -187,13 +186,13 @@ func (c *client) buildQuery() string {
 	return fmt.Sprintf(query, filter, limit)
 }
 
-// fetchArticles resolves the German full-text XML for one SR notation and
+// fetchArticles resolves the German full-text XML of one work and
 // returns its parsed articles with the date the consolidation became applicable
 // (YYYY-MM-DD), or nil if anything goes wrong. Failures are
 // logged and swallowed: a missing/unparseable full text must never abort an
 // otherwise-healthy metadata import (mirrors the ie importer's skip-and-log).
-func (c *client) fetchArticles(ctx context.Context, sr string) ([]schema.Article, string) {
-	fileURL, asOf, err := c.resolveTextURL(ctx, sr)
+func (c *client) fetchArticles(ctx context.Context, sr, workURI string) ([]schema.Article, string) {
+	fileURL, asOf, err := c.resolveTextURL(ctx, workURI)
 	if err != nil {
 		log.Printf("ch import: skipping articles for SR %s: resolve: %v", sr, err)
 		return nil, ""
@@ -215,11 +214,11 @@ func (c *client) fetchArticles(ctx context.Context, sr string) ([]schema.Article
 	return arts, asOf
 }
 
-// resolveTextURL runs textQuery for the SR notation and returns the file URL
+// resolveTextURL runs textQuery for the work and returns the file URL
 // and applicability date of the most recent applicable German XML manifestation,
 // or "" if none exists.
-func (c *client) resolveTextURL(ctx context.Context, sr string) (fileURL, asOf string, err error) {
-	body, err := c.fetch(ctx, fmt.Sprintf(textQuery, sr))
+func (c *client) resolveTextURL(ctx context.Context, workURI string) (fileURL, asOf string, err error) {
+	body, err := c.fetch(ctx, fmt.Sprintf(textQuery, workURI))
 	if err != nil {
 		return "", "", err
 	}

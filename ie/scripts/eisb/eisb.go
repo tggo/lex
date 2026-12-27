@@ -182,7 +182,9 @@ func ParseAct(htmlBytes, metaPage []byte, listed ListItem, retrievedAt time.Time
 	noMeta := meta.ELIPath == ""
 	if noMeta && metaPage != nil {
 		if d, err := html.Parse(bytes.NewReader(metaPage)); err == nil {
-			meta = extractMeta(d)
+			if m := extractMeta(d); m.DateDocument != "" { // an undated block is no better than the list entry
+				meta = m
+			}
 		}
 	}
 	fromList := meta.ELIPath == "" && listed.DateSigned != ""

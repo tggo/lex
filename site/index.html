@@ -100,11 +100,12 @@
   .flag-live .badge{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.06em;
     text-transform:uppercase;padding:5px 11px;border-radius:999px;background:rgba(123,181,138,.16);
     color:var(--green);border:1px solid rgba(123,181,138,.4)}
-  .jur{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin-top:14px}
+  .jur{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px;margin-top:14px}
   .jc{background:var(--ink-2);border:1px solid var(--line);border-radius:3px;padding:14px 12px;text-align:center}
   .jc .f{font-size:24px}
   .jc .n{font-family:"JetBrains Mono",monospace;font-size:11.5px;color:var(--paper-dim);
     text-transform:uppercase;letter-spacing:.05em;margin-top:6px}
+  .jc .c{font-size:13px;color:var(--paper-dim);line-height:1.35;margin-top:5px}
   .jc.add{border-style:dashed}
 
   .ps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:34px;margin-top:34px}
@@ -148,8 +149,8 @@
       <b>lex</b> is an open-source MCP server that puts a country's laws and
       subordinate legislation at the fingertips of an AI assistant —
       searchable in plain language, retrievable <em>with its as-of date</em>,
-      and linked as a knowledge graph. Runs locally. Ukraine is live; the
-      architecture is country-agnostic across 12 jurisdictions.
+      and linked as a knowledge graph. Runs locally, with
+      prebuilt datasets for 12 jurisdictions.
     </p>
     <div class="cta">
       <a class="btn solid" href="https://github.com/tggo/lex">View on GitHub</a>
@@ -162,7 +163,7 @@
     <h2>Real questions, the exact article.</h2>
     <p class="body dim">Morphology-aware full-text search over the actual article
       text — not just titles. These are real results from the Ukrainian corpus
-      (2,941 acts), asked in the nominative; the stemmer matches every inflection.</p>
+      (2,900+ acts), asked in the nominative; the stemmer matches every inflection.</p>
     <div class="ask">
       <div class="qa"><div class="q">як оформити спадщину</div>
         <div class="a">Цивільний кодекс України — <b>Глава 89. Оформлення права на спадщину</b>
@@ -218,8 +219,8 @@
     <p class="body dim">First run downloads a prebuilt dataset (graph + full-text index) from
       GitHub Releases. No account, no cloud, no re-scraping.</p>
 <pre><span class="c"># pull a prebuilt dataset and serve it over MCP</span>
-go build <span class="k">-o</span> lex ./cmd/lex
-./lex <span class="k">-data</span> ua/data
+go install github.com/tggo/lex/cmd/lex@latest
+lex <span class="k">-data</span> ua/data
 <span class="c"># → downloads lex-ua.tar.gz, then: serving country "ua" (search lang "uk")</span>
 
 <span class="c"># or build it yourself from the official source:</span>
@@ -231,26 +232,26 @@ go run ./ua/scripts/import <span class="k">-out</span> ua/data <span class="k">-
 
   <section id="coverage">
     <p class="kicker">Coverage</p>
-    <h2>Ukraine first. The world next.</h2>
+    <h2>Twelve countries, ready to download.</h2>
     <div class="flag-live">
       <span class="fl">🇺🇦</span>
       <span><span class="nm">Ukraine</span><span class="st">zakon.rada · CC BY 4.0 · articles + amend/repeal/cite edges</span></span>
-      <span class="badge">live · 2941 acts</span>
+      <span class="badge">2,900+ acts</span>
     </div>
-    <p class="body dim" style="margin-top:26px">Country-agnostic by design — 11 more jurisdictions
-      are scaffolded (importer + golden tests), with prebuilt datasets rolling out on Releases:</p>
+    <p class="body dim" style="margin-top:26px">Every country below has a prebuilt dataset too. Exact counts, as-of dates and known gaps are in the
+      <a href="https://github.com/tggo/lex/releases/tag/datasets">release notes</a>.</p>
     <div class="jur">
-      <div class="jc"><div class="f">🇯🇵</div><div class="n">Japan</div></div>
-      <div class="jc"><div class="f">🇵🇱</div><div class="n">Poland</div></div>
-      <div class="jc"><div class="f">🇬🇧</div><div class="n">UK</div></div>
-      <div class="jc"><div class="f">🇺🇸</div><div class="n">USA</div></div>
-      <div class="jc"><div class="f">🇫🇷</div><div class="n">France</div></div>
-      <div class="jc"><div class="f">🇪🇸</div><div class="n">Spain</div></div>
-      <div class="jc"><div class="f">🇮🇪</div><div class="n">Ireland</div></div>
-      <div class="jc"><div class="f">🇨🇭</div><div class="n">Switzerland</div></div>
-      <div class="jc"><div class="f">🇫🇮</div><div class="n">Finland</div></div>
-      <div class="jc"><div class="f">🇱🇺</div><div class="n">Luxembourg</div></div>
-      <div class="jc"><div class="f">🇦🇺</div><div class="n">Australia</div></div>
+      <div class="jc"><div class="f">🇯🇵</div><div class="n">Japan</div><div class="c">all laws in force</div></div>
+      <div class="jc"><div class="f">🇵🇱</div><div class="n">Poland</div><div class="c">Journal of Laws since 2024</div></div>
+      <div class="jc"><div class="f">🇬🇧</div><div class="n">UK</div><div class="c">Acts since 1990</div></div>
+      <div class="jc"><div class="f">🇺🇸</div><div class="n">USA</div><div class="c">the whole US Code</div></div>
+      <div class="jc"><div class="f">🇫🇷</div><div class="n">France</div><div class="c">all codes</div></div>
+      <div class="jc"><div class="f">🇪🇸</div><div class="n">Spain</div><div class="c">consolidated state law</div></div>
+      <div class="jc"><div class="f">🇮🇪</div><div class="n">Ireland</div><div class="c">Acts since 2013</div></div>
+      <div class="jc"><div class="f">🇨🇭</div><div class="n">Switzerland</div><div class="c">the whole SR</div></div>
+      <div class="jc"><div class="f">🇫🇮</div><div class="n">Finland</div><div class="c">consolidated statutes</div></div>
+      <div class="jc"><div class="f">🇱🇺</div><div class="n">Luxembourg</div><div class="c">all laws</div></div>
+      <div class="jc"><div class="f">🇦🇺</div><div class="n">Australia</div><div class="c">Acts since 2024</div></div>
       <div class="jc add"><div class="f">➕</div><div class="n">yours</div></div>
     </div>
   </section>

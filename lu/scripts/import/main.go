@@ -28,7 +28,7 @@ func main() {
 	flag.Parse()
 
 	if *types != "" {
-		cfg.Types = strings.Split(*types, ",")
+		cfg.Types = strings.Split(strings.ToUpper(strings.ReplaceAll(*types, " ", "")), ",")
 	}
 	cfg.OutDir = filepath.Join(*root, "graph")
 	cfg.IndexPath = filepath.Join(*root, "index.fts")

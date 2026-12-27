@@ -41,6 +41,10 @@ func articlesServer(t *testing.T) *httptest.Server {
 		}
 		q := r.Form.Get("query")
 		if strings.Contains(q, "?file") {
+			// Ask by work: repealed predecessors share the SR notation.
+			if !strings.Contains(q, "isMemberOf <https://fedlex.data.admin.ch/eli/cc/") {
+				t.Errorf("text query does not name the work:\n%s", q)
+			}
 			fileURL := srv.URL + "/file"
 			w.Header().Set("Content-Type", "application/sparql-results+json")
 			_, _ = w.Write([]byte(`{"head":{"vars":["file","dateApp"]},"results":{"bindings":[` +

@@ -248,3 +248,44 @@ func TestLimiter(t *testing.T) {
 		t.Error("rate<=0 should disable throttling")
 	}
 }
+
+// An act whose print page lacks the metadata block gets it, and so its
+// amendments, from the contents page.
+func TestRun_metadataFromContentsPage(t *testing.T) {
+	sample, err := os.ReadFile(filepath.Join("..", "eisb", "testdata", "act.sample.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/legislation", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("skip") != "0" {
+			_, _ = w.Write([]byte(`{"head":{"counts":{"resultCount":1}},"results":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"head":{"counts":{"resultCount":1}},"results":[` +
+			`{"bill":{"act":{"actYear":"2015","actNo":"60","statutebookURI":"http://x/eli/2015/act/60"}}}]}`))
+	})
+	mux.HandleFunc("/eli/2015/act/60/enacted/en/print.html", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<html><body><table><tr><td><a name="sec1"></a><p>1. Text.</p></td></tr></table></body></html>`))
+	})
+	mux.HandleFunc("/eli/2015/act/60/enacted/en/html", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(sample) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	cfg := baseCfg(t, srv)
+	cfg.FromYear, cfg.ToYear = 2015, 2015
+	if _, err := Run(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(cfg.OutDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, err := st.GetAct(schema.ResourceURI("ie", "act", 2015, "60"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Expression.Amends) == 0 {
+		t.Error("amendments were not read from the contents page")
+	}
+}

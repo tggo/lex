@@ -191,29 +191,44 @@ func toAct(b binding, retrievedAt time.Time) (*schema.Act, bool) {
 	}, true
 }
 
-// ToActs maps a full SPARQL result set into acts. The endpoint returns one row
-// per work after server-side GROUP BY, but we defensively deduplicate by SR
-// notation (keeping the first solution) so a non-grouped query still yields one
-// act per work. Output is sorted by SR notation for determinism.
+// ToActs maps a full SPARQL result set into acts, one per SR notation. Several
+// works can share a notation without any of them being marked repealed (e.g. an
+// ordinance reissued every year, or next year's one already published); supersedes
+// picks the one in force at retrievedAt. Output is sorted by SR notation.
 func ToActs(bindings []binding, retrievedAt time.Time) []*schema.Act {
-	seen := map[string]bool{}
-	var acts []*schema.Act
+	bySR := map[string]*schema.Act{}
 	for _, b := range bindings {
-		sr := strings.TrimSpace(b.val("srNotation"))
-		if sr == "" || seen[sr] {
-			continue
-		}
 		act, ok := toAct(b, retrievedAt)
 		if !ok {
 			continue
 		}
-		seen[sr] = true
-		acts = append(acts, act)
+		if cur := bySR[act.Number]; cur == nil || supersedes(act, cur, retrievedAt) {
+			bySR[act.Number] = act
+		}
+	}
+	acts := make([]*schema.Act, 0, len(bySR))
+	for _, a := range bySR {
+		acts = append(acts, a)
 	}
 	sort.Slice(acts, func(i, j int) bool {
 		return srLess(acts[i].Number, acts[j].Number)
 	})
 	return acts
+}
+
+// supersedes reports whether a should replace b as the act of their shared SR
+// notation at time now: an act already in force beats a future one, the latest
+// of those in force wins, and among future ones the earliest.
+func supersedes(a, b *schema.Act, now time.Time) bool {
+	da, db := a.Expression.VersionDate, b.Expression.VersionDate
+	aFuture, bFuture := da.After(now), db.After(now)
+	if aFuture != bFuture {
+		return bFuture
+	}
+	if aFuture {
+		return da.Before(db)
+	}
+	return da.After(db)
 }
 
 // srLess orders SR notations numerically by their dotted segments so "210"

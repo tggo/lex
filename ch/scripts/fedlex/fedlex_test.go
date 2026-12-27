@@ -194,3 +194,30 @@ func TestParseResults_invalid(t *testing.T) {
 		t.Error("expected parse error for malformed JSON")
 	}
 }
+
+// Works sharing an SR notation, none marked repealed: the one in force wins,
+// whatever order the endpoint lists them in.
+func TestToActs_sharedNotation(t *testing.T) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	row := func(date string) binding {
+		return binding{"srNotation": {Value: "823.111.3"}, "title": {Value: "Verordnung " + date},
+			"cc": {Value: "https://fedlex.data.admin.ch/eli/cc/" + date}, "dateEntryInForce": {Value: date}}
+	}
+	for _, c := range []struct {
+		dates []string
+		want  string
+	}{
+		{[]string{"2018-07-01", "2026-01-01", "2027-01-01"}, "2026-01-01"},
+		{[]string{"2027-01-01", "2026-01-01", "2018-07-01"}, "2026-01-01"},
+		{[]string{"2028-01-01", "2027-01-01"}, "2027-01-01"},
+	} {
+		var rows []binding
+		for _, d := range c.dates {
+			rows = append(rows, row(d))
+		}
+		acts := ToActs(rows, now)
+		if len(acts) != 1 || acts[0].Expression.VersionDate.Format("2006-01-02") != c.want {
+			t.Errorf("%v: got %d acts, first %+v; want the one of %s", c.dates, len(acts), acts[0].Expression, c.want)
+		}
+	}
+}
